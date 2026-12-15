@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """3부: 온실 파빌리온 사방 + 정원 + 미니맵 (1280×800)"""
-import asyncio, os, json
+import asyncio, os, json, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _vtools import LP, BASE, SHOTS, ARGS, errors, shot, wait_ready, hook
 from playwright.async_api import async_playwright
 

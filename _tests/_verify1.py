@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """1부: 데스크톱 — 시점·앉기·자동 일어서기·미니맵 겹침·도슨트 UI·온실 사방 정원"""
-import asyncio, os, json
+import asyncio, os, json, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _vtools import LP, BASE, SHOTS, ARGS, errors, shot, wait_ready, hook, walk_track, docent_probe
 from playwright.async_api import async_playwright
 

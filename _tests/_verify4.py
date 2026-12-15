@@ -1,4 +1,5 @@
-import asyncio, os, json
+import asyncio, os, json, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _vtools import LP, BASE, SHOTS, ARGS, errors, shot, wait_ready, hook
 from playwright.async_api import async_playwright
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """2부: 방사형 자동 확장(작품 추가) + 모바일"""
-import asyncio, os, json
+import asyncio, os, json, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _vtools import LP, BASE, SHOTS, ARGS, errors, shot, wait_ready, hook, walk_track, docent_probe
 from playwright.async_api import async_playwright
 

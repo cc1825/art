@@ -126,7 +126,7 @@ slots[]                  도킹 슬롯 6개
 
 ## 검증 (2026-12-15 · 2차 수정)
 
-`python3 -m http.server 8781` 로 띄우고 Playwright(Chromium, SwiftShader)로 확인했습니다. 스크립트는 `_verify1.py`(데스크톱)·`_verify2.py`(확장·모바일).
+`python3 -m http.server 8781` 로 띄우고 Playwright(Chromium, SwiftShader)로 확인했습니다. 스크립트는 `_tests/_verify1.py`(데스크톱)·`_tests/_verify2.py`(확장·모바일)·`_tests/_verify3.py`(온실·정원).
 
 * **콘솔/페이지 에러 0건** (데스크톱 1600×1000, 확장 테스트 1280×800, 모바일 390×844)
 * **시점 높이**: 로툰다에서 20m 넘게 걷는 40샘플 동안 `camera.position.y` **1.625 ~ 1.675** (eyeHeight 1.65 ± sin 보정 0.025). 정원 산책·확장된 방 안 걷기도 1.626 ~ 1.675
