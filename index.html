@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>메타버스 미술관 · 3D 프로토타입</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="crosshair" aria-hidden="true"></div>
+
+<header id="hud-top">
+  <div class="brand">
+    <span class="brand-mark">◈</span>
+    <span class="brand-text">
+      <b>메타버스 미술관</b>
+      <i>Metaverse Museum · 3D prototype</i>
+    </span>
+  </div>
+  <div id="zone-badge"><b>중앙 로툰다</b><span>6개의 공간</span></div>
+</header>
+
+<div id="minimap-wrap">
+  <canvas id="minimap"></canvas>
+  <div class="map-caption">평면도 · 방을 누르면 이동</div>
+</div>
+
+<div id="banner" class="hidden"><b></b><span></span></div>
+
+<div id="joystick" aria-hidden="true">
+  <div class="stick-base"><div class="stick-knob"></div></div>
+</div>
+
+<div id="hud-bottom">
+  <button id="btn-course" type="button">🧭 관람 코스</button>
+  <button id="btn-garden" type="button">🌳 정원으로</button>
+  <button id="btn-help" type="button">?</button>
+</div>
+<div id="hint">WASD·방향키 이동 · 드래그로 둘러보기 · 작품을 누르면 해설 · 벤치를 누르면 앉기</div>
+
+<div id="sit-card" class="hidden">
+  <div class="sit-text"><b></b><span></span></div>
+  <button id="btn-stand" type="button">일어나기</button>
+</div>
+
+<div id="toast"></div>
+
+<div id="modal" class="hidden">
+  <div class="modal-backdrop"></div>
+  <div class="modal-sheet">
+    <button class="modal-close" type="button" aria-label="닫기">✕</button>
+    <div class="modal-body"></div>
+  </div>
+</div>
+
+<div id="loading">
+  <div class="load-inner">
+    <div class="load-mark">◈</div>
+    <h1>메타버스 미술관</h1>
+    <p class="load-sub">중앙 로툰다와 복도만 먼저 짓고, 방의 그림은 들어갈 때 하나씩 불러옵니다.</p>
+    <div class="load-bar"><i></i></div>
+    <div class="load-msg">건물을 짓는 중…</div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+// minimap.js — 실제 평면도 기반 2D 미니맵 (현재 위치·시야 방향·원클릭 워프)
+import { slotTransform } from './geometry.js';
+
+export class Minimap {
+  constructor(canvas, layout, slots, onWarp) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.layout = layout;
+    this.slots = slots;
+    this.onWarp = onWarp;
+    this.zones = [];
+    this.bounds = null;
+    this._build();
+    canvas.addEventListener('click', (e) => this._click(e));
+    canvas.addEventListener('pointerdown', (e) => e.stopPropagation());
+    window.addEventListener('resize', () => this._build());
+  }
+
+  _build() {
+    const pts = [];
+    const r = this.layout.rotunda.radius;
+    for (let i = 0; i < 12; i++) {
+      pts.push([Math.cos(i / 12 * Math.PI * 2) * (r + 1.5), Math.sin(i / 12 * Math.PI * 2) * (r + 1.5)]);
+    }
+    this.zones = [];
+    for (const s of this.slots) {
+      const tf = slotTransform(s);
+      const W = s.room.width, D = s.room.depth;
+      const corners = [[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, D / 2], [-W / 2, D / 2]]
+        .map(([lx, lz]) => {
+          const c = Math.cos(tf.rotY), sn = Math.sin(tf.rotY);
+          return [tf.x + lx * c + lz * sn, tf.z - lx * sn + lz * c];
+        });
+      corners.forEach((p) => pts.push(p));
+      // 복도
+      const zStart = D / 2, zEnd = s.distance - 8.1;
+      if (zEnd > zStart) {
+        const c = Math.cos(tf.rotY), sn = Math.sin(tf.rotY);
+        const zc = (zStart + zEnd) / 2;
+        pts.push([tf.x + zc * sn, tf.z + zc * c]);
+        pts.push([tf.x - 2.6 * c + zStart * sn, tf.z + 2.6 * sn + zStart * c]);
+        pts.push([tf.x + 2.6 * c + zStart * sn, tf.z - 2.6 * sn + zStart * c]);
+      }
+      this.zones.push({ slot: s, tf, corners, W, D });
+    }
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    this.bounds = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  }
+
+  _fit() {
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    const pad = 12;
+    const b = this.bounds;
+    const sx = (cw - pad * 2) / (b.maxX - b.minX);
+    const sz = (ch - pad * 2) / (b.maxZ - b.minZ);
+    const s = Math.min(sx, sz);
+    const ox = pad + ((cw - pad * 2) - (b.maxX - b.minX) * s) / 2;
+    const oz = pad + ((ch - pad * 2) - (b.maxZ - b.minZ) * s) / 2;
+    return { s, to: (x, z) => [ox + (x - b.minX) * s, oz + (z - b.minZ) * s] };
+  }
+
+  draw(player) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    if (!cw || !ch) return;
+    if (this.canvas.width !== Math.round(cw * dpr)) {
+      this.canvas.width = Math.round(cw * dpr);
+      this.canvas.height = Math.round(ch * dpr);
+    }
+    const x = this.ctx;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.clearRect(0, 0, cw, ch);
+    const { to } = this._fit();
+    const currentZone = player.zoneId();
+
+    // 로툰다
+    const R = this.layout.rotunda.radius;
+    const [cx, cz] = to(0, 0);
+    const rr = R * this._fit().s;
+    x.beginPath(); x.arc(cx, cz, rr, 0, Math.PI * 2);
+    x.fillStyle = currentZone === 'rotunda' ? 'rgba(255,232,180,0.95)' : 'rgba(233,226,212,0.85)';
+    x.fill();
+    x.strokeStyle = 'rgba(255,255,255,0.45)'; x.lineWidth = 1; x.stroke();
+
+    // 복도 + 방
+    for (const z of this.zones) {
+      const s = z.slot;
+      const isCur = currentZone === s.id;
+      // 복도
+      const c = Math.cos(z.tf.rotY), sn = Math.sin(z.tf.rotY);
+      const zStart = z.D / 2, zEnd = s.distance - 8.1;
+      if (zEnd > zStart) {
+        const a = to(z.tf.x + zStart * sn, z.tf.z + zStart * c);
+        const b = to(z.tf.x + zEnd * sn, z.tf.z + zEnd * c);
+        x.beginPath();
+        x.moveTo(...a); x.lineTo(...b);
+        x.lineWidth = 4.6 * this._fit().s * 0.9;
+        x.strokeStyle = 'rgba(214,206,190,0.6)';
+        x.stroke();
+      }
+      // 방
+      const poly = z.corners.map(([px, pz]) => to(px, pz));
+      x.beginPath();
+      poly.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])));
+      x.closePath();
+      x.fillStyle = isCur ? 'rgba(255,226,160,0.92)' : this._hexA(s.color || '#cccccc', s.outdoor ? 0.62 : 0.8);
+      x.fill();
+      x.lineWidth = isCur ? 2 : 1;
+      x.strokeStyle = isCur ? '#ffd479' : 'rgba(255,255,255,0.4)';
+      x.stroke();
+
+      // 정원 나무 표시
+      if (s.room.preset === 'garden' && s.room.trees) {
+        x.fillStyle = 'rgba(38,64,32,0.75)';
+        for (const [tx, tz] of s.room.trees) {
+          const p = to(z.tf.x + tx * c + tz * sn, z.tf.z - tx * sn + tz * c);
+          x.beginPath(); x.arc(p[0], p[1], 1.6, 0, Math.PI * 2); x.fill();
+        }
+      }
+      // 라벨 (번호 + 방 이름)
+      const center = to(z.tf.x, z.tf.z);
+      x.fillStyle = 'rgba(20,22,26,0.9)';
+      x.font = '700 10px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(s.index, center[0], center[1] - 3);
+      const shortName = s.shortName || s.id;
+      if (this._roomW(z) > 30 && cw > 170) {
+        x.font = '600 7.5px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
+        x.fillStyle = 'rgba(255,255,255,0.92)';
+        x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 2;
+        x.strokeText(shortName, center[0], center[1] + 7);
+        x.fillText(shortName, center[0], center[1] + 7);
+      }
+    }
+
+    // 로툰다 라벨
+    x.fillStyle = 'rgba(30,32,36,0.85)';
+    x.font = '700 9px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('로툰다', cx, cz);
+
+    // 플레이어 (시야 콘)
+    const [px, pz] = to(player.pos.x, player.pos.z);
+    const yaw = player.yaw;
+    x.save();
+    x.translate(px, pz);
+    x.rotate(-yaw);
+    const cone = x.createRadialGradient(0, 0, 1, 0, 0, 26);
+    cone.addColorStop(0, 'rgba(255,212,121,0.55)');
+    cone.addColorStop(1, 'rgba(255,212,121,0)');
+    x.beginPath();
+    x.moveTo(0, 0);
+    x.arc(0, 0, 26, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
+    x.closePath();
+    x.fillStyle = cone;
+    x.fill();
+    x.beginPath();
+    x.moveTo(0, -5.4); x.lineTo(3.4, 3.6); x.lineTo(0, 1.8); x.lineTo(-3.4, 3.6);
+    x.closePath();
+    x.fillStyle = '#ffd479';
+    x.fill();
+    x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 1; x.stroke();
+    x.restore();
+  }
+
+  _roomW(z) {
+    const s = this._fit().s;
+    return Math.max(z.W, z.D) * s;
+  }
+
+  _hexA(hex, a) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+
+  _click(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const { s, to } = this._fit();
+    let best = null, bestD = Infinity;
+    for (const z of this.zones) {
+      const poly = z.corners.map(([px, pz]) => to(px, pz));
+      if (this._inPoly(mx, my, poly)) { best = z.slot; bestD = 0; break; }
+      const c = to(z.tf.x, z.tf.z);
+      const d = Math.hypot(c[0] - mx, c[1] - my);
+      if (d < bestD) { bestD = d; best = z.slot; }
+    }
+    const [rx, rz] = to(0, 0);
+    if (Math.hypot(rx - mx, rz - my) < this.layout.rotunda.radius * s) best = { id: 'rotunda' };
+    if (best && this.onWarp) this.onWarp(best.id);
+  }
+
+  _inPoly(x, y, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+}
