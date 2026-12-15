@@ -4,9 +4,18 @@
 설계 문서 대신 실제로 걸어 들어가 볼 수 있게 만들었고, 나중에 작품과 방을 바꿔 끼울 수 있도록
 **공간 좌표 JSON**과 **작품 데이터 JSON**을 분리했습니다.
 
-**라이브**: `https://cc1825.github.io/<저장소 이름>/` — GitHub Pages가 이 저장소 루트를 그대로 서빙합니다.
+**라이브**: https://cc1825.github.io/art/ — GitHub Pages가 이 저장소 루트를 그대로 서빙합니다.
+(저장소 이름을 `museum`으로 바꾸면 `https://cc1825.github.io/museum/` 가 되고 이전 주소는 리다이렉트됩니다.)
 같은 루트의 `img/` 에 명화 190점 아카이브가 있고, 사이트는 그 이미지를 상대 경로(`img/023.jpg`)로 읽습니다.
 원본 개발 사본은 워크스페이스 `work/art-metaverse/` 에 있습니다.
+
+**배포**: Pages 소스가 `gh-pages` 브랜치(루트)로 되어 있습니다. 고친 뒤에는
+
+```bash
+git push origin main && git push origin main:gh-pages
+```
+
+로 두 브랜치를 함께 올리면 게시됩니다. GitHub 웹 → Settings → Pages 에서 소스를 `main` /(root) 로 바꾸면 main 브랜치만 올려도 자동 게시됩니다.
 
 ```
 (저장소 루트)
