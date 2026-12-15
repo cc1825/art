@@ -164,35 +164,55 @@ body.touch #crosshair { display: none; }
 }
 .modal-body { overflow: auto; -webkit-overflow-scrolling: touch; }
 
-/* 도슨트 */
-.docent { display: grid; grid-template-columns: 1.05fr 1fr; min-height: 340px; }
+/* 도슨트 — 큰 화면: 그림을 넓게, 질문·해설은 오른쪽 패널 */
+.modal-sheet.doc { width: min(1680px, 96vw); height: min(86vh, 1000px); }
+.modal-sheet.doc .modal-body { overflow: hidden; height: 100%; }
+.docent {
+  --info-w: clamp(320px, 26%, 430px);
+  position: relative; display: grid; height: 100%; min-height: 0;
+  grid-template-columns: minmax(0, 1fr) var(--info-w);
+  transition: grid-template-columns .3s ease;
+}
+.docent.collapsed { grid-template-columns: minmax(0, 1fr); }
+.docent.collapsed .info { display: none; }
 .docent .viewer {
-  position: relative; background: #0a0c0f; display: grid; place-items: center;
-  overflow: hidden; min-height: 300px;
+  position: relative; background: #08090b; display: grid; place-items: center;
+  overflow: hidden; min-height: 0; padding: 10px;
 }
 .docent .viewer img {
-  max-width: 100%; max-height: 62vh; display: block; cursor: zoom-in;
+  width: 100%; height: 100%; object-fit: contain; display: block; cursor: zoom-in;
   transition: transform .35s ease;
   transform-origin: center center;
 }
+.docent .viewer .no-image { grid-area: 1 / 1; }
+.panel-toggle {
+  position: absolute; top: 12px; right: calc(var(--info-w) + 12px); z-index: 4;
+  font-family: var(--sans); font-size: 11px; padding: 7px 12px; border-radius: 999px;
+  background: rgba(10,12,15,.66); color: var(--paper); cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--glass-line); backdrop-filter: blur(8px); transition: background .2s, right .3s ease;
+}
+.panel-toggle:hover { background: rgba(217,178,113,.24); border-color: rgba(217,178,113,.6); }
+.docent.collapsed .panel-toggle { top: 56px; right: 12px; }
 .no-image {
   padding: 28px; text-align: center; font-family: var(--serif); font-size: 18px;
   line-height: 1.5; color: #e8e0d0;
 }
 .no-image span { display: block; font-family: var(--sans); font-size: 11px; opacity: .5; margin-top: 8px; }
-.docent .viewer .frame-hint {
-  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
-  font-size: 9px; opacity: .45; white-space: nowrap;
+.docent .info {
+  border-left: 1px solid var(--glass-line); background: #12151a;
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
 }
-.docent .info { padding: 26px 24px 22px; display: flex; flex-direction: column; }
+.docent .info-head { padding: 26px 26px 10px; }
 .docent .kicker { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); opacity: .9; }
-.docent h2 { font-family: var(--serif); font-size: 24px; line-height: 1.25; margin: 8px 0 4px; font-weight: 600; }
+.docent h2 { font-family: var(--serif); font-size: 26px; line-height: 1.25; margin: 8px 0 4px; font-weight: 600; }
 .docent .sub { font-size: 12px; opacity: .62; line-height: 1.5; }
-.docent .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 16px; }
+.docent .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
 .docent .meta span {
   font-size: 10.5px; padding: 4px 9px; border-radius: 999px;
   background: rgba(255,255,255,.06); border: 1px solid var(--glass-line); opacity: .85;
 }
+.docent .info-body { padding: 12px 26px 6px; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1 1 auto; min-height: 0; }
+.docent .info-foot { padding: 10px 26px 14px; font-size: 10px; opacity: .42; border-top: 1px solid rgba(255,255,255,.06); }
 .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
 .tabs button {
   flex: 1; font-family: var(--sans); font-size: 11.5px; line-height: 1.25;
@@ -278,10 +298,17 @@ body.touch #crosshair { display: none; }
   #zone-badge b { font-size: 11.5px; }
   #hud-bottom { left: 12px; gap: 6px; }
   #hud-bottom button { font-size: 11px; padding: 8px 10px; }
-  .docent { grid-template-columns: 1fr; }
-  .docent .viewer { min-height: 210px; max-height: 38vh; }
-  .docent .viewer img { max-height: 38vh; }
-  .docent .info { padding: 18px 18px 20px; }
+  .docent { grid-template-columns: 1fr; height: auto; }
+  .modal-sheet.doc { width: 96vw; height: auto; max-height: 92vh; }
+  .modal-sheet.doc .modal-body { overflow: auto; height: auto; }
+  .docent .viewer { min-height: 210px; height: 40vh; padding: 0; }
+  .docent .viewer img { width: 100%; height: 100%; object-fit: contain; }
+  .docent .info { border-left: 0; border-top: 1px solid var(--glass-line); display: block; overflow: visible; }
+  .docent .info-head { padding: 18px 18px 6px; }
+  .docent .info-body { padding: 8px 18px 4px; overflow: visible; }
+  .docent .info-foot { padding: 8px 18px 14px; }
+  .docent .panel-toggle { top: 12px; right: 12px; }
+  .docent.collapsed .panel-toggle { top: 12px; right: 12px; }
   .docent h2 { font-size: 20px; }
   .modal-sheet { width: 96vw; max-height: 92vh; border-radius: 18px; }
   .courses, .simple { padding: 22px 18px 20px; }

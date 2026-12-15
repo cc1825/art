@@ -1,8 +1,8 @@
 // main.js — 메타버스 미술관 3D 프로토타입
 import * as THREE from '../vendor/three.module.js';
 import { TEX, ImageLoader } from './textures.js';
-import { createMaterials, buildRotunda, buildSlot, buildCorridor, buildSky } from './builders.js';
-import { slotTransform, localToWorld, areaDistance } from './geometry.js';
+import { createMaterials, buildRotunda, buildSlot, buildCorridor, buildSky, buildSurroundings } from './builders.js';
+import { slotTransform, localToWorld, areaDistance, prepareLayout, overlappingPairs } from './geometry.js';
 import { Player } from './controls.js';
 import { Minimap } from './minimap.js';
 import { createUI } from './ui.js';
@@ -50,12 +50,13 @@ async function boot() {
     fetch('data/museum-layout.json').then((r) => r.json()),
     fetch('data/artworks.json').then((r) => r.json())
   ]);
-  layout = l;
+  // 방사형 자동 확장: 작품 수에 맞춰 방 길이·중심 거리를 먼저 계산해 둔다(입구 위치는 고정)
+  layout = prepareLayout(l, a.artworks);
   artData = a.artworks;
   ui = createUI({ layout, artworks: artData, goToArt, goToZone });
 
   setLoad(0.2, '중앙 로툰다와 복도를 짓는 중…');
-  scene.add(new THREE.HemisphereLight(0xd8e6f0, 0x7a6f5c, 0.62));
+  scene.add(new THREE.HemisphereLight(0xd8e6f0, 0x7a6f5c, 0.72));
   scene.add(buildSky());
 
   const mats = createMaterials();
@@ -67,8 +68,7 @@ async function boot() {
   const rotundaGroup = buildRotunda(layout, layout.slots, mats, deps);
   scene.add(rotundaGroup);
 
-  layout.slots.forEach((slot, i) => {
-    const tf = slotTransform(slot);
+  layout.slots.forEach((slot, i) => {    const tf = slotTransform(slot);
     const holder = new THREE.Group();
     holder.position.set(tf.x, 0, tf.z);
     holder.rotation.y = tf.rotY;
@@ -79,6 +79,9 @@ async function boot() {
     scene.add(holder);
     setLoad(0.2 + 0.5 * (i + 1) / layout.slots.length, `${slot.index} ${slot.name} 짓는 중…`);
   });
+
+  // 미술관을 둘러싼 녹지 — 온실 파빌리온 사방이 정원으로 보이게 (방 안으로는 절대 들어가지 않는다)
+  scene.add(buildSurroundings(layout, deps));
 
   // 로컬 좌표 영역 → 월드 좌표
   const slotById = {};
@@ -140,9 +143,14 @@ async function boot() {
 
   player = new Player(camera, layout, deps.areas);
   player.obstacles = collectObstacles(layout);
+  player.onStandUp = () => ui.hideSitCard();   // 앉은 채 이동 입력 → 자동 일어서기 + 앉기 카드 닫기
   player.isWalkable = (x, z) => {
     for (const o of player.obstacles) {
-      if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r) return false;
+      if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r) {
+        // 이미 그 장애물 안(벤치에 앉았던 자리 등)에 서 있으면 빠져나올 수 있게 통과시킨다
+        const inside = (player.pos.x - o.x) ** 2 + (player.pos.z - o.z) ** 2 < o.r * o.r;
+        if (!inside) return false;
+      }
     }
     for (const a of deps.areas) {
       if (pointIn(a, x, z)) return true;
@@ -150,7 +158,7 @@ async function boot() {
     return false;
   };
 
-  minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId) => goToZone(zoneId, true));
+  minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId) => goToZone(zoneId, true), deps.surroundings);
 
   const maxTex = IS_TOUCH ? 640 : 896;
   imgLoader = new ImageLoader({ maxSize: maxTex, concurrency: IS_TOUCH ? 2 : 3 });
@@ -177,6 +185,11 @@ async function boot() {
   window.__museum = {
     get zone() { return player.zoneId(); },
     get pos() { return { ...player.pos }; },
+    camera,
+    get eyeY() { return camera.position.y; },
+    get mode() { return player.mode; },
+    overlaps: () => overlappingPairs(layout),
+    rooms: () => layout.slots.map((s) => ({ id: s.id, index: s.index, angleDeg: s.angleDeg, ...s.layout })),
     stats: () => ({ ...imgLoader.stats(), zones: { ...zoneState } }),
     info: () => ({
       calls: renderer.info.render.calls,
@@ -192,6 +205,9 @@ async function boot() {
       player.yaw = yawDeg * Math.PI / 180 + (tf.rotY || 0);
       player.pitch = 0;
       player.mode = 'free';
+      player.seatedBase = null;
+      player.bob = 0;
+      ui.hideSitCard();
       ensureZone(zoneId);
       enterZone(zoneId);
       currentZoneShown = zoneId;
@@ -381,24 +397,53 @@ function enterZone(zoneId, first) {
 }
 
 /* ── 이동 경로 ─────────────────────────────────────────── */
+// 방 안에서 나갈 때·들어갈 때는 방 중앙(벤치·탁자가 있는 자리)을 지나지 않고 출입문을 거친다
+function zoneLocal(zoneId, lz) {
+  const z = deps.zones[zoneId];
+  const slot = layout.slots.find((s) => s.id === zoneId);
+  if (!z || !slot) return null;
+  const tf = { x: z.worldCenter[0], z: z.worldCenter[1], rotY: z.rotY || 0 };
+  return localToWorld(tf, 0, lz);
+}
+
+function doorPoint(zoneId) {
+  const slot = layout.slots.find((s) => s.id === zoneId);
+  if (!slot) return null;
+  return zoneLocal(zoneId, slot.room.depth / 2 - 1.4);
+}
+
+function corridorMid(zoneId) {
+  const slot = layout.slots.find((s) => s.id === zoneId);
+  if (!slot) return null;
+  const zStart = slot.room.depth / 2;
+  const zEnd = slot.distance - 8.1;
+  if (zEnd - zStart < 1.2) return null;
+  return zoneLocal(zoneId, (zStart + zEnd) / 2);
+}
+
 function routeFromTo(sx, sz, tx, tz, targetZoneId) {
   const pts = [];
   const cur = player.currentArea();
   const curZone = cur ? cur.zoneId : null;
   const inCorridor = cur && cur.key && String(cur.key).endsWith('-corridor');
-  if (curZone && curZone !== 'rotunda' && deps.zones[curZone] && !inCorridor) {
-    pts.push(deps.zones[curZone].worldCenter);
+
+  // 이미 같은 방 안이면 곧장 간다
+  if (curZone && targetZoneId && curZone === targetZoneId && !inCorridor) {
+    return [[tx, tz]];
   }
-  if (targetZoneId === 'rotunda') {
+  // 방에서 나가기: 출입문 → 복도 순서
+  if (curZone && curZone !== 'rotunda') {
+    if (!inCorridor) { const d = doorPoint(curZone); if (d) pts.push(d); }
+    const m = corridorMid(curZone); if (m) pts.push(m);
+  }
+  if (targetZoneId === 'rotunda' || !targetZoneId) {
     pts.push([tx, tz]);
-    return pts;
+  } else {
+    if (curZone !== 'rotunda' || inCorridor) pts.push([0, 0]);
+    const m = corridorMid(targetZoneId); if (m) pts.push(m);
+    const d = doorPoint(targetZoneId); if (d) pts.push(d);
+    pts.push([tx, tz]);
   }
-  if (curZone !== 'rotunda' || inCorridor) pts.push([0, 0]);
-  if (targetZoneId && deps.zones[targetZoneId]) {
-    const z = deps.zones[targetZoneId];
-    if (Math.hypot(z.worldCenter[0] - tx, z.worldCenter[1] - tz) > 3) pts.push(z.worldCenter);
-  }
-  pts.push([tx, tz]);
   return pts.filter((p, i, arr) => i === 0 || Math.hypot(p[0] - arr[i - 1][0], p[1] - arr[i - 1][1]) > 0.6);
 }
 

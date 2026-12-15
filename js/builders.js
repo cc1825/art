@@ -1,6 +1,7 @@
 // builders.js — 로툰다 · 5개 컨셉 룸 · 야외 정원을 로컬 좌표로 짓는다.
 import * as THREE from '../vendor/three.module.js';
 import { TEX } from './textures.js';
+import { slotCorners, slotTransform, worldToLocal, localToWorld } from './geometry.js';
 
 const D2R = Math.PI / 180;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -27,7 +28,7 @@ export function createMaterials() {
     metal: std({ color: '#2c2f33', metalness: 0.8, roughness: 0.4 }),
     bronze: std({ color: '#6f5a3a', metalness: 0.85, roughness: 0.38 }),
     glass: new THREE.MeshStandardMaterial({
-      color: '#cfe6ee', transparent: true, opacity: 0.16, roughness: 0.08,
+      color: '#cfe6ee', transparent: true, opacity: 0.10, roughness: 0.08,
       metalness: 0.0, side: THREE.DoubleSide, depthWrite: false
     }),
     black: std({ color: '#17181a', roughness: 0.7 }),
@@ -217,8 +218,7 @@ export function buildSky() {
 }
 
 /* ── 중앙 로툰다 ─────────────────────────────────────────── */
-export function buildRotunda(layout, slots, mats, deps) {
-  const R = layout.rotunda;
+export function buildRotunda(layout, slots, mats, deps) {  const R = layout.rotunda;
   const g = new THREE.Group();
   g.name = 'rotunda';
   const H = R.wallHeight, rad = R.radius, pal = R.palette;
@@ -389,7 +389,7 @@ export function buildRotunda(layout, slots, mats, deps) {
     g.add(hit);
     deps.seats.push({
       hit, seatPos: V(b.position.x, 0.52, b.position.z),
-      facing: b.rotation.y + Math.PI, label: '로툰다 벤치', zoneId: 'rotunda'
+      facing: b.rotation.y + Math.PI, label: '로툰다 벤치', zoneId: 'rotunda', len: 3.0
     });
   }
 
@@ -403,12 +403,68 @@ export function buildRotunda(layout, slots, mats, deps) {
 }
 
 /* ── 복도 ───────────────────────────────────────────────── */
+// 야외 슬롯(정원)은 밀폐 복도 대신 야외 돌길로 로툰다와 잇는다
+function buildOutdoorWalk(slot, deps, zStart, zEnd, L) {
+  const pal = slot.room.palette || {};
+  const g = new THREE.Group();
+  const zc = (zStart + zEnd) / 2;
+  const W = 5.0;
+
+  const gravelMap = TEX.gravel(pal.gravel || '#cfc2a4', '#b3a385');
+  gravelMap.repeat.set(2, Math.max(2, L / 3));
+  const gravelMat = new THREE.MeshStandardMaterial({ map: gravelMap, roughness: 1 });
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(W, L + 0.6), gravelMat);
+  path.rotation.x = -Math.PI / 2; path.position.set(0, 0.015, zc);
+  g.add(path);
+
+  const grassMap = TEX.grass(pal.grass || '#6f8f4e', pal.grass2 || '#5d7d42');
+  grassMap.repeat.set(2, Math.max(2, L / 4));
+  const grassMat = new THREE.MeshStandardMaterial({ map: grassMap, roughness: 1 });
+  for (const s of [-1, 1]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(3.4, L + 0.6), grassMat);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(s * (W / 2 + 1.7), -0.005, zc);
+    g.add(strip);
+  }
+
+  const hedgeMap = TEX.hedge(pal.hedge || '#4e6b3a');
+  hedgeMap.repeat.set(Math.max(4, Math.round(L / 2)), 1);
+  const hedgeMat = new THREE.MeshStandardMaterial({ map: hedgeMap, roughness: 1 });
+  const kerbMat = new THREE.MeshStandardMaterial({ color: pal.stone || '#bdb6a6', roughness: 0.9 });
+  for (const s of [-1, 1]) {
+    g.add(box(0.36, 0.62, L, hedgeMat, s * (W / 2 + 0.55), 0.31, zc));
+    g.add(box(0.22, 0.12, L, kerbMat, s * (W / 2 + 0.11), 0.06, zc));
+  }
+
+  // 돌등 (광원을 더하지 않고 발광 재질만)
+  const lampH = 2.0;
+  const n = Math.max(2, Math.round(L / 6));
+  for (let i = 1; i <= n; i++) {
+    const z = zStart + (L / (n + 1)) * i;
+    for (const s of [-1, 1]) {
+      g.add(box(0.22, lampH, 0.22, kerbMat, s * (W / 2 - 0.32), lampH / 2, z));
+      g.add(box(0.34, 0.12, 0.34, kerbMat, s * (W / 2 - 0.32), lampH + 0.06, z));
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6),
+        new THREE.MeshBasicMaterial({ color: '#ffe9c2', toneMapped: false }));
+      glow.position.set(s * (W / 2 - 0.32), lampH - 0.06, z);
+      g.add(glow);
+    }
+  }
+
+  deps.areas.push({
+    kind: 'rect', key: `${slot.id}-corridor`, zoneId: slot.id, c: [0, zc],
+    halfW: W / 2 - 0.3, halfD: L / 2 + 0.5, rotY: 0, local: true
+  });
+  return g;
+}
+
 function buildCorridor(slot, mats, deps) {
   const r = slot.room;
   const zStart = r.depth / 2;                  // 방 앞벽
   const zEnd = slot.distance - 8.1;            // 로툰다 벽 안쪽
   const L = zEnd - zStart;
   if (L <= 0.2) return null;
+  if (slot.outdoor) return buildOutdoorWalk(slot, deps, zStart, zEnd, L);
   const g = new THREE.Group();
   const zc = (zStart + zEnd) / 2;
   const pal = r.palette || {};
@@ -658,10 +714,11 @@ function presetPavilion(ctx, slot, mats, deps) {
     const part = new THREE.Group();
     part.position.set(p.pos[0], 0, p.pos[1]);
     part.rotation.y = (p.rotYDeg || 0) * D2R;
-    part.add(box(p.len, 4.2, 0.18,
-      new THREE.MeshStandardMaterial({ color: '#fbfbf9', roughness: 0.85 }), 0, 2.1, 0));
+    const ph = p.height || 3.7;   // 파티션은 낮게 — 위로 유리창 너머 정원이 보이도록
+    part.add(box(p.len, ph, 0.18,
+      new THREE.MeshStandardMaterial({ color: '#fbfbf9', roughness: 0.85 }), 0, ph / 2, 0));
     part.add(box(p.len + 0.1, 0.1, 0.24,
-      new THREE.MeshStandardMaterial({ color: '#d9dbd6', roughness: 0.6 }), 0, 4.2, 0));
+      new THREE.MeshStandardMaterial({ color: '#d9dbd6', roughness: 0.6 }), 0, ph, 0));
     part.add(box(p.len + 0.3, 0.08, 0.5,
       new THREE.MeshStandardMaterial({ color: '#cfd2cc', roughness: 0.7 }), 0, 0.04, 0));
     g.add(part);
@@ -680,11 +737,11 @@ function presetPavilion(ctx, slot, mats, deps) {
   sun.position.set(-7, 16, 7);
   sun.target.position.set(0, 0, 0);
   g.add(sun.target);
-  addLight(g, deps, slot.id, sun, 2.3);
+  addLight(g, deps, slot.id, sun, 1.15);      // 유리 벽 바깥 정원이 하얗게 날리지 않게 낮춘다
   // 파티션 양면과 안쪽 벽을 채우는 부드러운 실내광
   const fill1 = new THREE.PointLight('#f2f7f4', 1, 22, 1.5);
   fill1.position.set(-1.5, 4.2, 2.0);
-  addLight(g, deps, slot.id, fill1, 55);
+  addLight(g, deps, slot.id, fill1, 24);
 }
 
 /* ── 꽃 군락 ────────────────────────────────────────────── */
@@ -933,6 +990,12 @@ function buildGarden(ctx, slot, mats, deps) {
   sun.target.position.set(0, 0, 0);
   g.add(sun.target);
   addLight(g, deps, slot.id, sun, 3.4);
+  // 반대쪽 채광 — 성문 아치와 수목의 그늘면이 너무 어둡지 않게
+  const fill = new THREE.DirectionalLight('#e8f1ff', 1);
+  fill.position.set(-14, 12, -18);
+  fill.target.position.set(0, 0, 0);
+  g.add(fill.target);
+  addLight(g, deps, slot.id, fill, 2.2);
   return g;
 }
 
@@ -972,7 +1035,7 @@ export function buildSlot(slot, layout, mats, deps) {
     g.add(hit);
     deps.seats.push({
       hit, seatPos: V(b.pos[0], 0.52, b.pos[1]),
-      facing: bench.rotation.y + Math.PI, label: b.label, zoneId: slot.id
+      facing: bench.rotation.y + Math.PI, label: b.label, zoneId: slot.id, len: b.len || 3.2
     });
   }
 
@@ -991,6 +1054,129 @@ export function buildSlot(slot, layout, mats, deps) {
     group: g, center: [0, 0], kind: 'room', preset: r.preset,
     radius: Math.max(W, D) / 2, outdoor: !!slot.outdoor, index: slot.index, model: slot.model
   };
+  return g;
+}
+
+/* ── 미술관을 둘러싼 녹지 (온실 사방이 정원으로 보이게) ────────
+   잔디 대지 + 방사형으로 흔어진 나무. 어떤 나무도 방·복도·로툰다 안으로 들어가지 않는다.
+   (방 폴리곤에서 4m, 복도 축에서 2.6m, 로툰다에서 2.6m 안쪽은 후보에서 제외)
+*/
+function pointInPoly(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function segDist(x, z, x1, z1, x2, z2) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const len2 = dx * dx + dz * dz;
+  let t = len2 ? ((x - x1) * dx + (z - z1) * dz) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
+}
+
+function insideOrNear(x, z, poly, margin) {
+  if (pointInPoly(x, z, poly)) return true;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if (segDist(x, z, a[0], a[1], b[0], b[1]) < margin) return true;
+  }
+  return false;
+}
+
+function nearCorridor(x, z, slot, margin) {
+  const [lx, lz] = worldToLocal(slotTransform(slot), x, z);
+  if (Math.abs(lx) > 2.3 + margin) return false;
+  const z0 = slot.room.depth / 2 - margin;
+  const z1 = slot.distance - 8.1 + margin;
+  return lz > z0 && lz < z1;
+}
+
+export function buildSurroundings(layout, deps) {
+  const g = new THREE.Group();
+  g.name = 'surroundings';
+  const gardenSlot = layout.slots.find((s) => s.room.preset === 'garden');
+  const pal = (gardenSlot && gardenSlot.room.palette) || {};
+
+  // 잔디 대지 (방 바닥 아래에 깔려 실내로 새지 않는다)
+  //  큰 단일 폴리곤은 바닥과 depth 정밀도가 부딪히므로 잘게 나눠 깐다
+  const grassMap = TEX.grass(pal.grass || '#6f8f4e', pal.grass2 || '#5d7d42');
+  grassMap.repeat.set(50, 50);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300, 96, 96),
+    new THREE.MeshStandardMaterial({
+      map: grassMap, roughness: 1,
+      polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4
+    }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.08;
+  g.add(ground);
+
+  const polys = layout.slots.map((s) => slotCorners(s));
+  const R = layout.rotunda.radius;
+  let seed = 20261215;
+  const rng = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const spots = [];
+  for (let r = R + 3.4; r <= 76; r += 3.6) {
+    const n = Math.max(10, Math.round((Math.PI * 2 * r) / 6.4));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+      const rr = r + (rng() - 0.5) * 2.6;
+      const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+      if (Math.hypot(x, z) < R + 2.6) continue;
+      if (polys.some((p) => insideOrNear(x, z, p, 4.0))) continue;
+      if (layout.slots.some((s) => nearCorridor(x, z, s, 2.6))) continue;
+      if (rng() > 0.62) continue;
+      spots.push({ x, z, h: 2.8 + rng() * 3.0, s: 0.95 + rng() * 0.95 });
+    }
+  }
+
+  // 유리 파빌리온 둘레에는 바로 바깥에도 키 작은 나무·덤불을 둔다 (창밖이 확실히 정원으로 보이도록)
+  const glassSlots = layout.slots.filter((s) => s.room.glass || s.room.preset === 'pavilion');
+  for (const slot of glassSlots) {
+    const tf = slotTransform(slot);
+    const W = slot.room.width, D = slot.room.depth;
+    for (let i = 0; i < 90; i++) {
+      const lx = (rng() * 2 - 1) * (W / 2 + 9);
+      const lz = (rng() * 2 - 1) * (D / 2 + 9);
+      if (Math.abs(lx) < W / 2 + 2.6 && Math.abs(lz) < D / 2 + 2.6) continue;   // 방 바로 밖으로
+      const [x, z] = localToWorld(tf, lx, lz);
+      if (Math.hypot(x, z) < R + 2.6) continue;
+      if (polys.some((p) => insideOrNear(x, z, p, 2.4))) continue;
+      if (layout.slots.some((s) => nearCorridor(x, z, s, 2.4))) continue;
+      spots.push({ x, z, h: 1.7 + rng() * 2.9, s: 0.85 + rng() * 0.95 });
+    }
+  }
+
+  // 나무는 InstancedMesh 3개로 그린다 (draw call 증가 최소화)
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 1, 5);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: pal.bark || '#6b5237', roughness: 0.95 });
+  const leafGeo = new THREE.IcosahedronGeometry(1, 0);
+  const leafMaterials = [
+    new THREE.MeshStandardMaterial({ color: pal.leaf || '#5f8446', roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: pal.leafLight || '#7ba05b', roughness: 0.95 })
+  ];
+  if (spots.length) {
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
+    const leavesA = new THREE.InstancedMesh(leafGeo, leafMaterials[0], spots.length);
+    const leavesB = new THREE.InstancedMesh(leafGeo, leafMaterials[1], spots.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    spots.forEach((p, i) => {
+      m.compose(new THREE.Vector3(p.x, p.h / 2, p.z), q, new THREE.Vector3(1, p.h, 1));
+      trunks.setMatrixAt(i, m);
+      m.compose(new THREE.Vector3(p.x, p.h + p.s * 0.2, p.z), q, new THREE.Vector3(p.s * 1.15, p.s * 0.95, p.s * 1.15));
+      leavesA.setMatrixAt(i, m);
+      m.compose(new THREE.Vector3(p.x + p.s * 0.55, p.h + p.s * 0.45, p.z - p.s * 0.35), q, new THREE.Vector3(p.s * 0.8, p.s * 0.72, p.s * 0.8));
+      leavesB.setMatrixAt(i, m);
+    });
+    [trunks, leavesA, leavesB].forEach((mesh) => { mesh.frustumCulled = false; g.add(mesh); });
+  }
+
+  deps.surroundings = { trees: spots.map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), radius: 150 };
   return g;
 }
 

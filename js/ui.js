@@ -3,18 +3,32 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
   const $ = (s) => document.querySelector(s);
   const modal = $('#modal');
   const body = modal.querySelector('.modal-body');
+  const sheet = modal.querySelector('.modal-sheet');
   const banner = $('#banner');
   const toastEl = $('#toast');
   const sitCard = $('#sit-card');
   let toastTimer = null;
   let bannerTimer = null;
 
-  function open(html) {
+  function open(html, opts = {}) {
     body.innerHTML = html;
+    sheet.classList.toggle('doc', !!opts.doc);
     modal.classList.remove('hidden');
     body.scrollTop = 0;
+    if (opts.doc) {
+      // 큰 화면에서 그림만 가득 보고 싶을 때를 위해 접기 버튼을 붙인다
+      const root = body.querySelector('.docent');
+      const btn = body.querySelector('.panel-toggle');
+      if (root && btn) {
+        btn.addEventListener('click', () => {
+          const collapsed = root.classList.toggle('collapsed');
+          btn.textContent = collapsed ? '⟨ 해설' : '그림만 ⟩';
+          btn.setAttribute('aria-expanded', String(!collapsed));
+        });
+      }
+    }
   }
-  function close() { modal.classList.add('hidden'); body.innerHTML = ''; }
+  function close() { modal.classList.add('hidden'); sheet.classList.remove('doc'); body.innerHTML = ''; }
 
   modal.querySelector('.modal-backdrop').addEventListener('click', close);
   modal.querySelector('.modal-close').addEventListener('click', close);
@@ -45,35 +59,40 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
       : `<div class="no-image">${escapeHtml(art.title)}<br><span>3D 오브제로 전시 중</span></div>`;
     open(`
       <div class="docent">
+        <button class="panel-toggle" type="button" aria-expanded="true">그림만 ⟩</button>
         <div class="viewer" tabindex="0">
           ${img}
-          <div class="frame-hint">${art.image ? '이미지를 누르면 확대 · 드래그로 이동' : ''}</div>
         </div>
-        <div class="info">
-          <div class="kicker">${escapeHtml(zoneName || '')}</div>
-          <h2>${escapeHtml(art.title)}</h2>
-          <div class="sub">${escapeHtml(art.titleEn || '')}</div>
-          <div class="meta">
-            <span>${escapeHtml(art.artist || '')}</span>
-            <span>${escapeHtml(art.year || '')}</span>
-            <span>${escapeHtml(art.museum || '')}</span>
-            ${art.medium ? `<span>${escapeHtml(art.medium)}</span>` : ''}
+        <aside class="info">
+          <div class="info-head">
+            <div class="kicker">${escapeHtml(zoneName || '')}</div>
+            <h2>${escapeHtml(art.title)}</h2>
+            <div class="sub">${escapeHtml(art.titleEn || '')}</div>
+            <div class="meta">
+              <span>${escapeHtml(art.artist || '')}</span>
+              <span>${escapeHtml(art.year || '')}</span>
+              <span>${escapeHtml(art.museum || '')}</span>
+              ${art.medium ? `<span>${escapeHtml(art.medium)}</span>` : ''}
+            </div>
           </div>
-          <div class="tabs">
-            <button type="button" data-tab="kid" class="on">🧸 은서랑 이야기 질문<br><i style="font-style:normal;opacity:.7">30초 놀이</i></button>
-            <button type="button" data-tab="adult">🏛 어른용 미술사 해설</button>
+          <div class="info-body">
+            <div class="tabs">
+              <button type="button" data-tab="kid" class="on">🧸 은서랑 이야기 질문<br><i style="font-style:normal;opacity:.7">30초 놀이</i></button>
+              <button type="button" data-tab="adult">🏛 어른용 미술사 해설</button>
+            </div>
+            <div class="tab-body" data-body="kid">
+              <p class="q">${escapeHtml(kid.q || '')}</p>
+              <div class="play">${escapeHtml(kid.play || '')}</div>
+              <div class="kid-note">정답은 없어요. 그림을 보며 나눈 이야기가 오늘의 감상이 됩니다.</div>
+            </div>
+            <div class="tab-body" data-body="adult" style="display:none">
+              <p style="margin:0">${escapeHtml(art.adult || '')}</p>
+            </div>
           </div>
-          <div class="tab-body" data-body="kid">
-            <p class="q">${escapeHtml(kid.q || '')}</p>
-            <div class="play">${escapeHtml(kid.play || '')}</div>
-            <div class="kid-note">정답은 없어요. 그림을 보며 나눈 이야기가 오늘의 감상이 됩니다.</div>
-          </div>
-          <div class="tab-body" data-body="adult" style="display:none">
-            <p style="margin:0">${escapeHtml(art.adult || '')}</p>
-          </div>
-        </div>
+          <div class="info-foot">${art.image ? '그림을 누르면 확대 · 드래그로 이동' : '3D 오브제로 전시 중'}</div>
+        </aside>
       </div>
-    `);
+    `, { doc: true });
 
     const tabs = body.querySelectorAll('.tabs button');
     tabs.forEach((b) => b.addEventListener('click', () => {

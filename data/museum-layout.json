@@ -1,10 +1,17 @@
 {
   "meta": {
     "title": "메타버스 미술관 · 3D 프로토타입",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "unit": "meter",
-    "howTo": "slots[] 의 angleDeg(로툰다 중심에서 뻗는 방사각)와 distance 로 방이 월드에 도킹된다. 방 내부는 방 중심 (0,0,0) 로컬 좌표계이고, 로컬 +z 가 로툰다(출입문) 쪽이다. 벽은 Wall-1(정면·출입문 반대) / Wall-2(오른쪽) / Wall-3(왼쪽) / Wall-4(출입문 벽) 이며, artworks 의 u 는 벽을 따라 0~1, v 는 바닥에서 0~1 비율이다.",
-    "axisNote": "로컬 (x, y, z) → 슬롯 프레임 (x, y, z - distance) → 월드 (angleDeg 회전)."
+    "howTo": "slots[] 의 angleDeg(로툰다 중심에서 뻗는 방사각)와 distance 로 방이 월드에 도킹된다. 방 내부는 방 중심 (0,0,0) 로컬 좌표계이고, 로컬 +z 가 로툰다(출입문) 쪽이다. 벽은 Wall-1(정면·출입문 반대) / Wall-2(오른쪽) / Wall-3(왼쪽) / Wall-4(출입문 벽) 이며, artworks 의 u 는 벽을 따라 0~1, v 는 바닥에서 0~1 비율이다. 부팅 때 geometry.js 의 prepareLayout() 이 작품 배치를 보고 depth/width/distance 를 다시 계산해 방이 로툰다 반대쪽(바깥)으로 자동으로 길어진다(입구 거리 entranceDist 는 고정).",
+    "axisNote": "로컬 (x, y, z) → 슬롯 프레임 (x, y, z - distance) → 월드 (angleDeg 회전).",
+    "layoutRules": {
+      "autoGrow": true,
+      "minWallGap": 0.9,
+      "maxDepth": 60,
+      "maxWidth": 48,
+      "note": "방사형 자동 확장: 방 안 작품 수가 늘어 벽 간격(minWallGap)이 좁아지면 그 방이 로툰다 반대쪽(바깥)으로 길어집니다. 입구(+z)는 고정입니다."
+    }
   },
   "player": {
     "start": [
@@ -475,7 +482,7 @@
               -4.4
             ],
             "rotYDeg": 0,
-            "len": 11.0
+            "len": 8.6
           },
           {
             "pos": [
@@ -559,9 +566,9 @@
       "shortName": "조각 정원",
       "model": "Sculpture & Rest Garden",
       "outdoor": true,
-      "concept": "로툰다 뒤편 문으로 바로 나가는 야외 정원. 잔디와 돌길, 나무와 꽃, 야외 조각과 원목 벤치. 하늘과 자연광이 그대로 들어온다.",
+      "concept": "로툰다 남쪽 문에서 돌길로 이어지는 야외 정원. 잔디와 돌길, 나무와 꽃, 야외 조각과 원목 벤치. 양옆 ③·⑤ 방과 겹치지 않도록 로툰다에서 38m 바깥에 독립 배치했습니다.",
       "angleDeg": 90,
-      "distance": 26,
+      "distance": 38,
       "color": "#7d9c5b",
       "room": {
         "preset": "garden",

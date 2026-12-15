@@ -1,13 +1,14 @@
 // minimap.js — 실제 평면도 기반 2D 미니맵 (현재 위치·시야 방향·원클릭 워프)
-import { slotTransform } from './geometry.js';
+import { slotTransform, slotCorners } from './geometry.js';
 
 export class Minimap {
-  constructor(canvas, layout, slots, onWarp) {
+  constructor(canvas, layout, slots, onWarp, surroundings) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.layout = layout;
     this.slots = slots;
     this.onWarp = onWarp;
+    this.surroundings = surroundings || null;
     this.zones = [];
     this.bounds = null;
     this._build();
@@ -26,11 +27,7 @@ export class Minimap {
     for (const s of this.slots) {
       const tf = slotTransform(s);
       const W = s.room.width, D = s.room.depth;
-      const corners = [[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, D / 2], [-W / 2, D / 2]]
-        .map(([lx, lz]) => {
-          const c = Math.cos(tf.rotY), sn = Math.sin(tf.rotY);
-          return [tf.x + lx * c + lz * sn, tf.z - lx * sn + lz * c];
-        });
+      const corners = slotCorners(s);   // 방사형 확장이 반영된 실제 평면도 좌표
       corners.forEach((p) => pts.push(p));
       // 복도
       const zStart = D / 2, zEnd = s.distance - 8.1;
@@ -73,6 +70,18 @@ export class Minimap {
     const { to } = this._fit();
     const currentZone = player.zoneId();
 
+    // 배경 녹지 — 미술관을 감싸는 정원 (방·복도 폴리곤은 그 위에 또렷하게 그린다)
+    x.fillStyle = 'rgba(74,108,62,0.20)';
+    x.fillRect(0, 0, cw, ch);
+    if (this.surroundings && this.surroundings.trees) {
+      x.fillStyle = 'rgba(58,92,48,0.55)';
+      for (const [tx, tz] of this.surroundings.trees) {
+        const p = to(tx, tz);
+        if (p[0] < -4 || p[1] < -4 || p[0] > cw + 4 || p[1] > ch + 4) continue;
+        x.beginPath(); x.arc(p[0], p[1], 1.5, 0, Math.PI * 2); x.fill();
+      }
+    }
+
     // 로툰다
     const R = this.layout.rotunda.radius;
     const [cx, cz] = to(0, 0);
@@ -103,7 +112,7 @@ export class Minimap {
       x.beginPath();
       poly.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])));
       x.closePath();
-      x.fillStyle = isCur ? 'rgba(255,226,160,0.92)' : this._hexA(s.color || '#cccccc', s.outdoor ? 0.62 : 0.8);
+      x.fillStyle = isCur ? 'rgba(255,226,160,0.92)' : this._hexA(s.color || '#cccccc', s.outdoor ? 0.78 : 0.86);
       x.fill();
       x.lineWidth = isCur ? 2 : 1;
       x.strokeStyle = isCur ? '#ffd479' : 'rgba(255,255,255,0.4)';
