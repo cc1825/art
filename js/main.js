@@ -4,6 +4,7 @@ import { TEX, ImageLoader } from './textures.js';
 import { createMaterials, buildRotunda, buildSlot, buildCorridor, buildSky, buildSurroundings } from './builders.js';
 import { slotTransform, localToWorld, areaDistance, prepareLayout, overlappingPairs } from './geometry.js';
 import { Player } from './controls.js';
+import { createInput, FOV } from './input.js';
 import { Minimap } from './minimap.js';
 import { createUI } from './ui.js';
 
@@ -22,7 +23,7 @@ const scene = new THREE.Scene();
 scene.background = TEX.sky();
 scene.fog = new THREE.Fog(0xdfe6ea, 55, 150);
 
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.08, 420);
+const camera = new THREE.PerspectiveCamera(FOV.base, window.innerWidth / window.innerHeight, 0.08, 420);
 
 let layout, artData, deps, player, minimap, ui, imgLoader;
 const zoneArt = {};          // zoneId -> [artId]
@@ -214,6 +215,19 @@ async function boot() {
     },
     layout, artData, deps, player, ui,
     get loader() { return imgLoader; },
+    get controls() { return controls; },
+    get fov() { return camera.fov; },
+    get locked() { return !!document.pointerLockElement; },
+    zoom(v) { if (controls) controls.setFovTarget(v); },
+    pick(px, py) {
+      const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
+      const rc = new THREE.Raycaster();
+      rc.setFromCamera(ndc, camera);
+      const hits = rc.intersectObjects(pickablesForTest, false);
+      if (!hits.length) return null;
+      const p = hits[0].object.userData.pick;
+      return p ? { kind: p.kind, artId: p.artId || null, dist: +hits[0].distance.toFixed(2) } : null;
+    },
     probe(nx = 0, ny = 0.5) {
       const rc = new THREE.Raycaster();
       rc.setFromCamera(new THREE.Vector2(nx, ny), camera);
@@ -558,52 +572,26 @@ function goToArt(zoneId, artId) {
 }
 
 /* ── 입력 ─────────────────────────────────────────────── */
+// 입력 장치(키보드·마우스·터치)는 input.js 가 맡고, 여기서는 "무엇을 눌렀는지"만 판정해 넘긴다.
 const input = { forward: false, back: false, left: false, right: false, run: false };
+let controls = null;
 
+let pickablesForTest = [];
 function wireInput(pickables) {
+  pickablesForTest = pickables;
   const ray = new THREE.Raycaster();
-  const keys = {};
-  window.addEventListener('keydown', (e) => {
-    keys[e.code] = true;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-    sync();
-  });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; sync(); });
-  function sync() {
-    input.forward = !!(keys.KeyW || keys.ArrowUp);
-    input.back = !!(keys.KeyS || keys.ArrowDown);
-    input.left = !!(keys.KeyA || keys.ArrowLeft);
-    input.right = !!(keys.KeyD || keys.ArrowRight);
-    input.run = !!(keys.ShiftLeft || keys.ShiftRight);
-  }
 
-  let dragging = false, moved = 0, lastX = 0, lastY = 0, downT = 0;
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.button === 2) return;
-    dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; downT = performance.now();
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    lastX = e.clientX; lastY = e.clientY;
-    moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 3) player.look(dx * (IS_TOUCH ? 0.0042 : 0.0028), dy * (IS_TOUCH ? 0.0034 : 0.0024));
-  });
-  canvas.addEventListener('pointerup', (e) => {
-    const wasDrag = moved > 9 || performance.now() - downT > 800;
-    dragging = false;
-    if (wasDrag) return;
-    tap(e.clientX, e.clientY);
-  });
-
-  function tap(px, py) {
+  function pickAt(px, py) {
     const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(pickables, false);
-    if (!hits.length) return;
-    const pick = hits[0].object.userData.pick;
-    if (!pick) return;
+    return hits.length ? hits[0].object.userData.pick || null : null;
+  }
+
+  // 탭/클릭 → 동작. 무언가를 눌렀으면 true (빈 곳 클릭이면 시선 고정으로 넘어간다)
+  function tap(px, py) {
+    const pick = pickAt(px, py);
+    if (!pick) return false;
     if (pick.kind === 'art') approachArt(pick.entry);
     else if (pick.kind === 'seat') sitDown(pick.seat);
     else if (pick.kind === 'kiosk') ui.showCourses();
@@ -611,46 +599,25 @@ function wireInput(pickables) {
       const gardenSlot = layout.slots.find((s) => s.id === 'garden');
       ui.showPortal(gardenSlot.room.portal, deps.zones.garden ? deps.zones.garden.name : '정원');
     }
+    return true;
   }
 
-  // 조이스틱
-  const joy = document.getElementById('joystick');
-  const knob = joy.querySelector('.stick-knob');
-  let joyId = null;
-  const joyInput = { x: 0, y: 0 };
-  joy.addEventListener('pointerdown', (e) => {
-    joyId = e.pointerId;
-    joy.setPointerCapture(e.pointerId);
-    joyMove(e);
+  // 조준점 강조용 — 동작 없이 무엇을 가리키는지만
+  function probe(px, py) { return !!pickAt(px, py); }
+
+  controls = createInput({
+    canvas, camera, player, input, isTouch: IS_TOUCH,
+    onTap: tap,
+    onProbe: probe,
+    onLockChange: (locked) => {
+      const btn = document.getElementById('btn-look');
+      if (btn) {
+        btn.textContent = locked ? '⎋ 시선 해제' : '🖱 시선 고정';
+        btn.setAttribute('aria-pressed', String(locked));
+      }
+      if (locked) ui.toast('시선 고정 · 마우스만 움직여 둘러보기 (ESC 해제)');
+    }
   });
-  joy.addEventListener('pointermove', (e) => { if (joyId === e.pointerId) joyMove(e); });
-  const joyEnd = (e) => {
-    if (joyId !== e.pointerId) return;
-    joyId = null; joyInput.x = 0; joyInput.y = 0;
-    knob.style.transform = 'translate(0,0)';
-    syncJoy();
-  };
-  joy.addEventListener('pointerup', joyEnd);
-  joy.addEventListener('pointercancel', joyEnd);
-  function joyMove(e) {
-    const r = joy.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2);
-    let dy = e.clientY - (r.top + r.height / 2);
-    const max = r.width / 2 - 12;
-    const len = Math.hypot(dx, dy);
-    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    joyInput.x = dx / max; joyInput.y = dy / max;
-    syncJoy();
-  }
-  function syncJoy() {
-    const dead = 0.16;
-    input.left = joyInput.x < -dead;
-    input.right = joyInput.x > dead;
-    input.forward = joyInput.y < -dead;
-    input.back = joyInput.y > dead;
-    input.run = Math.hypot(joyInput.x, joyInput.y) > 0.92;
-  }
 }
 
 function sitDown(seat) {
@@ -666,6 +633,8 @@ function doSit(seat) {
 }
 
 function wireButtons() {
+  const lookBtn = document.getElementById('btn-look');
+  if (lookBtn) lookBtn.addEventListener('click', () => { if (controls) controls.requestLock(); });
   document.getElementById('btn-course').addEventListener('click', () => ui.showCourses());
   document.getElementById('btn-help').addEventListener('click', () => ui.showHelp());
   document.getElementById('btn-garden').addEventListener('click', () => goToZone('garden', true));
@@ -692,6 +661,7 @@ function animate() {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
+  if (controls) controls.update(dt);
   player.update(dt, input);
 
   // 조명 리깅: 거리에 따라 세기를 줄인다 (셰이더 재컴파일을 피하려 항상 켜 둔다)

@@ -18,7 +18,10 @@
       <i>Metaverse Museum · 3D prototype</i>
     </span>
   </div>
-  <div id="zone-badge"><b>중앙 로툰다</b><span>6개의 공간</span></div>
+  <div class="hud-right">
+    <button id="btn-look" type="button" aria-pressed="false" title="마우스만 움직여 둘러보기 · ESC 로 해제">🖱 시선 고정</button>
+    <div id="zone-badge"><b>중앙 로툰다</b><span>6개의 공간</span></div>
+  </div>
 </header>
 
 <div id="minimap-wrap">
@@ -32,12 +35,17 @@
   <div class="stick-base"><div class="stick-knob"></div></div>
 </div>
 
+<div id="joy-float" aria-hidden="true">
+  <div class="stick-base"><div class="stick-knob"></div></div>
+</div>
+
 <div id="hud-bottom">
   <button id="btn-course" type="button">🧭 관람 코스</button>
   <button id="btn-garden" type="button">🌳 정원으로</button>
   <button id="btn-help" type="button">?</button>
 </div>
-<div id="hint">WASD·방향키 이동 · 드래그로 둘러보기 · 작품을 누르면 해설 · 벤치를 누르면 앉기</div>
+<div id="hint">클릭하면 마우스로 둘러보기(ESC 해제) · 휠 확대 · R 줌 초기화 · WASD 이동 · Shift 달리기 · 작품·벤치를 누르면 해설/앉기</div>
+<div id="hint-touch">왼쪽 절반을 눌러 밀면 이동(끝까지 밀면 달리기) · 오른쪽 절반 드래그로 둘러보기 · 두 손가락으로 확대 · 작품·벤치를 누르면 해설/앉기</div>
 
 <div id="sit-card" class="hidden">
   <div class="sit-text"><b></b><span></span></div>
