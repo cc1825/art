@@ -252,17 +252,12 @@ function collectObstacles(layout) {
   const obs = [];
   const k = layout.rotunda.kiosk;
   obs.push({ x: k.pos[0], z: k.pos[2], r: 2.0 });
-  for (const ang of [30, 210]) {
-    const a = ang * Math.PI / 180;
-    obs.push({ x: Math.cos(a) * 5.7, z: Math.sin(a) * 5.7, r: 1.35 });
-  }
   for (const slot of layout.slots) {
     const tf = slotTransform(slot);
     const add = (lx, lz, r) => {
       const [x, z] = localToWorld(tf, lx, lz);
       obs.push({ x, z, r });
     };
-    for (const b of slot.room.benches || []) add(b.pos[0], b.pos[1], Math.max(1.0, (b.len || 3) * 0.36));
     for (const p of slot.room.plinths || []) add(p.pos[0], p.pos[1], 0.75);
     for (const t of slot.room.tables || []) add(t.pos[0], t.pos[1], 1.75);
     for (const s of slot.room.sculptures || []) add(s.pos[0], s.pos[1], 1.45);
