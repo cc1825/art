@@ -158,7 +158,7 @@ async function boot() {
     return false;
   };
 
-  minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId) => goToZone(zoneId, true), deps.surroundings);
+  minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId, worldPt) => goToZone(zoneId, true, worldPt), deps.surroundings);
 
   const maxTex = IS_TOUCH ? 640 : 896;
   imgLoader = new ImageLoader({ maxSize: maxTex, concurrency: IS_TOUCH ? 2 : 3 });
@@ -460,23 +460,48 @@ function zoneAt(x, z) {
   return best;
 }
 
-function goToZone(zoneId, warp) {
+function goToZone(zoneId, warp, worldPt) {
   const z = deps.zones[zoneId];
   if (!z) return;
   ui.close();
   let target;
-  if (zoneId === 'rotunda') target = [0, 1.5];
-  else if (z.outdoor) target = localToWorld({ x: z.worldCenter[0], z: z.worldCenter[1], rotY: z.rotY }, 0, 6.5);
-  else {
+  if (warp && worldPt && player.isWalkable(worldPt.x, worldPt.z)) {
+    target = [worldPt.x, worldPt.z];
+  } else if (zoneId === 'rotunda') {
+    target = [0, 1.5];
+  } else if (z.outdoor) {
+    target = localToWorld({ x: z.worldCenter[0], z: z.worldCenter[1], rotY: z.rotY }, 0, 6.5);
+  } else {
     const slot = layout.slots.find((s) => s.id === zoneId);
     target = localToWorld({ x: z.worldCenter[0], z: z.worldCenter[1], rotY: z.rotY }, 0, slot.room.depth / 2 - 2.4);
   }
+  if (warp) {
+    if (player.mode === 'seated') { player.standUp(); ui.hideSitCard(); }
+    player.route = null;
+    player.routeOnArrive = null;
+    player.mode = 'free';
+    player.vel.x = player.vel.z = 0;
+    player.pos.x = target[0];
+    player.pos.z = target[1];
+    player.pitch = 0;
+    player.bob = 0;
+    if (zoneId !== 'rotunda' && z.worldCenter) {
+      const distC = Math.hypot(z.worldCenter[0] - target[0], z.worldCenter[1] - target[1]);
+      if (distC > 0.5) player.faceTo(z.worldCenter[0], z.worldCenter[1]);
+    }
+    player.applyCamera();
+    ensureZone(zoneId);
+    enterZone(zoneId);
+    currentZoneShown = zoneId;
+    ui.toast(`${z.name} · 바로 이동`);
+    return;
+  }
   const route = routeFromTo(player.pos.x, player.pos.z, target[0], target[1], zoneId);
   player.walkTo(route, {
-    speed: warp ? 12 : 4.6,
+    speed: 4.6,
     onArrive: () => { ensureZone(player.zoneId()); }
   });
-  ui.toast(warp ? `${z.name} · 바로 이동` : `${z.name} · 걸어갑니다`);
+  ui.toast(`${z.name} · 걸어갑니다`);
 }
 
 function openArtById(artId) {
@@ -634,16 +659,8 @@ function wireInput(pickables) {
 }
 
 function sitDown(seat) {
-  const s = seat;
-  const fx = Math.sin(s.facing), fz = Math.cos(s.facing);
-  const ax = s.seatPos.x - fx * 1.9, az = s.seatPos.z - fz * 1.9;
-  // 이미 가까우면 바로 앉는다
-  const d = Math.hypot(player.pos.x - s.seatPos.x, player.pos.z - s.seatPos.z);
-  if (d < 2.6) return doSit(s);
-  const route = routeFromTo(player.pos.x, player.pos.z, ax, az, s.zoneId);
-  route.push([ax, az]);
-  player.walkTo(route, { speed: 5.2, onArrive: () => doSit(s) });
-  ui.toast(`${s.label} · 걸어갑니다`);
+  ensureZone(seat.zoneId);
+  doSit(seat);
 }
 
 function doSit(seat) {

@@ -53,7 +53,7 @@ export class Minimap {
     const s = Math.min(sx, sz);
     const ox = pad + ((cw - pad * 2) - (b.maxX - b.minX) * s) / 2;
     const oz = pad + ((ch - pad * 2) - (b.maxZ - b.minZ) * s) / 2;
-    return { s, to: (x, z) => [ox + (x - b.minX) * s, oz + (z - b.minZ) * s] };
+    return { s, ox, oz, to: (x, z) => [ox + (x - b.minX) * s, oz + (z - b.minZ) * s] };
   }
 
   draw(player) {
@@ -186,7 +186,9 @@ export class Minimap {
   _click(e) {
     const rect = this.canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const { s, to } = this._fit();
+    const { s, ox, oz, to } = this._fit();
+    const b = this.bounds;
+    const wx = b.minX + (mx - ox) / s, wz = b.minZ + (my - oz) / s;
     let best = null, bestD = Infinity;
     for (const z of this.zones) {
       const poly = z.corners.map(([px, pz]) => to(px, pz));
@@ -197,7 +199,7 @@ export class Minimap {
     }
     const [rx, rz] = to(0, 0);
     if (Math.hypot(rx - mx, rz - my) < this.layout.rotunda.radius * s) best = { id: 'rotunda' };
-    if (best && this.onWarp) this.onWarp(best.id);
+    if (best && this.onWarp) this.onWarp(best.id, { x: wx, z: wz });
   }
 
   _inPoly(x, y, poly) {
