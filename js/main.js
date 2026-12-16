@@ -1,18 +1,23 @@
-// main.js — 메타버스 미술관 3D 프로토타입
+// main.js — 이야기가 움직이는 미술관 · 1차 10실(5관 × 2실) + 방탈출·보석·소원 분수대·녹음 스토리북·별빛 친구
 import * as THREE from '../vendor/three.module.js';
 import { TEX, ImageLoader } from './textures.js';
 import { createMaterials, buildRotunda, buildSlot, buildCorridor, buildSky, buildSurroundings } from './builders.js';
-import { slotTransform, localToWorld, areaDistance, prepareLayout, overlappingPairs } from './geometry.js';
+import { slotTransform, localToWorld, worldToLocal, areaDistance, prepareLayout, overlappingPairs } from './geometry.js';
 import { Player } from './controls.js';
 import { createInput, FOV } from './input.js';
 import { Minimap } from './minimap.js';
 import { createUI } from './ui.js';
+import { createProgress } from './progress.js';
+import { createStarFriend } from './friend.js';
+import { createFountainFX } from './fountain.js';
+import { LivingManager } from './living.js';
+import { SECRET_DOOR_W } from './doors.js';
 
 const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (IS_TOUCH) document.body.classList.add('touch');
 
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.6 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -24,12 +29,18 @@ scene.background = TEX.sky();
 scene.fog = new THREE.Fog(0xdfe6ea, 55, 150);
 
 const camera = new THREE.PerspectiveCamera(FOV.base, window.innerWidth / window.innerHeight, 0.08, 420);
+scene.add(camera);   // 별빛 친구를 카메라 자식으로 달기 위해
 
-let layout, artData, deps, player, minimap, ui, imgLoader;
+let layout, artData, deps, player, minimap, ui, imgLoader, progress, friend, fountainFX, living;
 const zoneArt = {};          // zoneId -> [artId]
 const frameByArt = {};       // artId -> [frame]
 const zoneState = {};        // zoneId -> idle|loading|loaded
+const slotById = {};
+const slotHolders = {};
 let lastZoneCheck = 0;
+let lastFriendCheck = 0;
+let lastFriendArt = null;
+let lastFriendArtAt = 0;
 
 boot().catch((err) => {
   console.error(err);
@@ -51,25 +62,25 @@ async function boot() {
     fetch('data/museum-layout.json').then((r) => r.json()),
     fetch('data/artworks.json').then((r) => r.json())
   ]);
-  // 방사형 자동 확장: 작품 수에 맞춰 방 길이·중심 거리를 먼저 계산해 둔다(입구 위치는 고정)
   layout = prepareLayout(l, a.artworks);
   artData = a.artworks;
-  ui = createUI({ layout, artworks: artData, goToArt, goToZone });
+  progress = createProgress(artData);
 
-  setLoad(0.2, '중앙 로툰다와 복도를 짓는 중…');
+  setLoad(0.2, '중앙 로툰다와 비밀 문을 짓는 중…');
   scene.add(new THREE.HemisphereLight(0xd8e6f0, 0x7a6f5c, 0.72));
   scene.add(buildSky());
 
   const mats = createMaterials();
   deps = {
     areas: [], zones: {}, lights: [], seats: [], interactives: [], interactiveArt: [],
-    artworks: artData
+    artworks: artData, doors: {}
   };
 
   const rotundaGroup = buildRotunda(layout, layout.slots, mats, deps);
   scene.add(rotundaGroup);
 
-  layout.slots.forEach((slot, i) => {    const tf = slotTransform(slot);
+  layout.slots.forEach((slot, i) => {
+    const tf = slotTransform(slot);
     const holder = new THREE.Group();
     holder.position.set(tf.x, 0, tf.z);
     holder.rotation.y = tf.rotY;
@@ -78,19 +89,29 @@ async function boot() {
     const corr = buildCorridor(slot, mats, deps);
     if (corr) holder.add(corr);
     scene.add(holder);
+    slotHolders[slot.id] = holder;
     setLoad(0.2 + 0.5 * (i + 1) / layout.slots.length, `${slot.index} ${slot.name} 짓는 중…`);
   });
 
-  // 미술관을 둘러싼 녹지 — 온실 파빌리온 사방이 정원으로 보이게 (방 안으로는 절대 들어가지 않는다)
   scene.add(buildSurroundings(layout, deps));
 
+  // 분수 FX (정원 슬롯 로컬 좌표)
+  const gardenSlot = layout.slots.find((s) => s.id === 'garden');
+  if (gardenSlot && slotHolders.garden) {
+    fountainFX = createFountainFX(slotHolders.garden, gardenSlot.room.fountain);
+    fountainFX.hydrate(progress.state.fountainGems);
+  }
+
+  // 별빛 친구
+  friend = createStarFriend(camera);
+  friend.setEnabled(progress.state.friendOn !== false);
+
   // 로컬 좌표 영역 → 월드 좌표
-  const slotById = {};
   layout.slots.forEach((s) => { slotById[s.id] = slotTransform(s); });
   for (const area of deps.areas) {
     if (!area.local) continue;
-    const zoneId = area.zoneId;
-    const tf = slotById[zoneId];
+    const zid = area.zoneId || area.key;
+    const tf = slotById[area.zoneId] || slotById[area.key] || slotById[String(zid).replace(/-b$/, '')];
     if (!tf) continue;
     const [wx, wz] = localToWorld(tf, area.c[0], area.c[1]);
     area.c = [wx, wz];
@@ -99,15 +120,19 @@ async function boot() {
   }
   for (const z of Object.values(deps.zones)) {
     if (z.id === 'rotunda') { z.worldCenter = [0, 0]; continue; }
-    const tf = slotById[z.id];
-    z.worldCenter = [tf.x, tf.z];
+    const tf = slotById[z.slotId || z.id];
+    if (!tf) continue;
+    const lc = z.localCenter || [0, 0];
+    const [wx, wz] = localToWorld(tf, lc[0], lc[1]);
+    z.worldCenter = [wx, wz];
     z.rotY = tf.rotY;
   }
 
   // 벤치 좌표·방향을 월드로 변환
   for (const s of deps.seats) {
     if (s.zoneId === 'rotunda') continue;
-    const tf = slotById[s.zoneId];
+    const z = deps.zones[s.zoneId];
+    const tf = slotById[(z && z.slotId) || s.zoneId];
     if (!tf) continue;
     const [wx, wz] = localToWorld(tf, s.seatPos.x, s.seatPos.z);
     s.seatPos = new THREE.Vector3(wx, s.seatPos.y, wz);
@@ -116,11 +141,16 @@ async function boot() {
 
   // 작품 → 존 매핑
   for (const slot of layout.slots) {
-    const ids = [];
-    (slot.room.artworks || []).forEach((x) => ids.push(x.art));
-    (slot.room.tables || []).forEach((x) => x.art && ids.push(x.art));
-    (slot.room.sculptures || []).forEach((x) => x.art && ids.push(x.art));
-    zoneArt[slot.id] = [...new Set(ids)];
+    if (slot.room.frontDepth) {
+      zoneArt[slot.id] = (slot.room.artworks || []).map((x) => x.art);
+      zoneArt[slot.id + '-b'] = (slot.room.backArtworks || []).map((x) => x.art);
+    } else {
+      const ids = [];
+      (slot.room.artworks || []).forEach((x) => ids.push(x.art));
+      (slot.room.tables || []).forEach((x) => x.art && ids.push(x.art));
+      (slot.room.sculptures || []).forEach((x) => x.art && ids.push(x.art));
+      zoneArt[slot.id] = [...new Set(ids)];
+    }
   }
 
   // 픽 대상 등록
@@ -130,39 +160,52 @@ async function boot() {
     e.mesh.userData.pick = { kind: 'art', artId: e.artId, zoneId: e.zoneId, entry: e };
     pickables.push(e.mesh);
     const frame = e.frame;
+    if (!frame) continue;
     if (!frameByArt[e.artId]) frameByArt[e.artId] = [];
-    if (frame) frameByArt[e.artId].push(frame);
+    frameByArt[e.artId].push(frame);
   }
   for (const s of deps.seats) {
     s.hit.userData.pick = { kind: 'seat', seat: s };
     pickables.push(s.hit);
   }
   for (const it of deps.interactives) {
-    it.mesh.userData.pick = { kind: it.kind, label: it.label };
+    it.mesh.userData.pick = Object.assign({ kind: it.kind, label: it.label }, it.pick || {});
     pickables.push(it.mesh);
   }
 
+  // 비밀 문 초기 상태
+  for (const [slotId, door] of Object.entries(deps.doors || {})) {
+    const slot = layout.slots.find((s) => s.id === slotId);
+    const frontIds = (slot.room.artworks || []).map((x) => x.art);
+    const n = progress.roomSolvedCount(slot.gem, frontIds);
+    door.setSolved(n);
+    const open = progress.isDoorOpen(slotId);
+    door.setOpen(open, true);
+  }
+
+  // 움직이는 그림( living/{id}.mp4 ) 관리
+  living = new LivingManager({ frameByArt, renderer });
+  living.enabled = progress.state.livingOn !== false;
+
   player = new Player(camera, layout, deps.areas);
   player.obstacles = collectObstacles(layout);
-  player.onStandUp = () => ui.hideSitCard();   // 앉은 채 이동 입력 → 자동 일어서기 + 앉기 카드 닫기
-  player.isWalkable = (x, z) => {
-    for (const o of player.obstacles) {
-      if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r) {
-        // 이미 그 장애물 안(벤치에 앉았던 자리 등)에 서 있으면 빠져나올 수 있게 통과시킨다
-        const inside = (player.pos.x - o.x) ** 2 + (player.pos.z - o.z) ** 2 < o.r * o.r;
-        if (!inside) return false;
-      }
-    }
-    for (const a of deps.areas) {
-      if (pointIn(a, x, z)) return true;
-    }
-    return false;
-  };
+  player.onStandUp = () => ui.hideSitCard();
+  player.isWalkable = (x, z) => walkableAt(x, z);
 
   minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId, worldPt) => goToZone(zoneId, true, worldPt), deps.surroundings);
 
-  const maxTex = IS_TOUCH ? 640 : 896;
+  const maxTex = IS_TOUCH ? 448 : 576;
   imgLoader = new ImageLoader({ maxSize: maxTex, concurrency: IS_TOUCH ? 2 : 3 });
+
+  ui = createUI({
+    layout, artworks: artData, progress,
+    goToArt, goToZone,
+    actions: {
+      onSolved, tryDoor, openDoor, onStorySaved, onFountainThrow, onWishMade, onFountainOpen,
+      onModeChanged, onFriendToggle, onLivingToggle, onTeleport: (zoneId) => goToZone(zoneId, true)
+    }
+  });
+  ui.updateHud();
 
   wireInput(pickables);
   wireButtons();
@@ -174,7 +217,7 @@ async function boot() {
     ui.hideLoading();
     enterZone('rotunda', true);
     warmUpTextures();
-    // 시야에 바로 보이는 입구 작품(각 방의 정면 히어로)만 먼저 불러온다
+    // 시야에 바로 보이는 입구 작품(각 앞방의 정면 히어로)만 먼저 불러온다 — 뒷방은 들어갈 때 로딩
     setTimeout(() => {
       layout.slots.forEach((slot) => {
         const first = (slot.room.artworks || []).find((a) => a.wall === 'Wall-1');
@@ -191,7 +234,8 @@ async function boot() {
     get mode() { return player.mode; },
     overlaps: () => overlappingPairs(layout),
     rooms: () => layout.slots.map((s) => ({ id: s.id, index: s.index, angleDeg: s.angleDeg, ...s.layout })),
-    stats: () => ({ ...imgLoader.stats(), zones: { ...zoneState } }),
+    zones: () => Object.values(deps.zones).filter((z) => z.kind === 'room').map((z) => ({ id: z.id, name: z.name, index: z.index, zone: z.zone || 'front', slotId: z.slotId || z.id, center: z.worldCenter, localCenter: z.localCenter || [0, 0] })),
+    stats: () => ({ ...imgLoader.stats(), zones: { ...zoneState }, living: living ? living.stats() : null }),
     info: () => ({
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -199,21 +243,46 @@ async function boot() {
       geometries: renderer.info.memory.geometries,
       lights: deps.lights.length
     }),
-    teleport(zoneId, lx = 0, lz = 0, yawDeg = 0) {
-      const tf = zoneId === 'rotunda' ? { x: 0, z: 0, rotY: 0 } : slotById[zoneId];
-      const [wx, wz] = localToWorld(tf, lx, lz);
+    teleport(zoneId, lx, lz, yawDeg = 0) {
+      const z = deps.zones[zoneId];
+      const base = (z && z.slotId) || zoneId;
+      const tf = base === 'rotunda' ? { x: 0, z: 0, rotY: 0 } : slotById[base];
+      const def = (z && z.localCenter) || [0, 0];
+      const px = lx == null ? def[0] : lx;
+      const pz = lz == null ? def[1] : lz;
+      const [wx, wz] = localToWorld(tf, px, pz);
       player.pos.x = wx; player.pos.z = wz;
       player.yaw = yawDeg * Math.PI / 180 + (tf.rotY || 0);
       player.pitch = 0;
       player.mode = 'free';
       player.seatedBase = null;
       player.bob = 0;
+      player.route = null;
       ui.hideSitCard();
       ensureZone(zoneId);
       enterZone(zoneId);
       currentZoneShown = zoneId;
     },
-    layout, artData, deps, player, ui,
+    teleportLocal(slotId, lx, lz, yawDeg = 0) {
+      const zInfo = deps.zones[slotId];
+      const base = (zInfo && zInfo.slotId) || slotId.replace(/-b$/, '');
+      const tf = slotById[base];
+      if (!tf) return;
+      const def = (zInfo && zInfo.localCenter) || [0, 0];
+      const px = lx == null ? def[0] : lx, pz2 = lz == null ? def[1] : lz;
+      const [wx, wz] = localToWorld(tf, px, pz2);
+      player.pos.x = wx; player.pos.z = wz;
+      player.yaw = yawDeg * Math.PI / 180 + (tf.rotY || 0);
+      player.pitch = 0; player.mode = 'free'; player.route = null; player.seatedBase = null; player.bob = 0;
+      ui.hideSitCard();
+      const zid = player.zoneId();
+      if (zid) { ensureZone(zid); enterZone(zid); currentZoneShown = zid; }
+    },
+    layout, artData, deps, player, ui, progress,
+    get friend() { return friend; },
+    get fountain() { return fountainFX; },
+    get doors() { return deps.doors; },
+    get livingFx() { return living; },
     get loader() { return imgLoader; },
     get controls() { return controls; },
     get fov() { return camera.fov; },
@@ -226,7 +295,7 @@ async function boot() {
       const hits = rc.intersectObjects(pickablesForTest, false);
       if (!hits.length) return null;
       const p = hits[0].object.userData.pick;
-      return p ? { kind: p.kind, artId: p.artId || null, dist: +hits[0].distance.toFixed(2) } : null;
+      return p ? { kind: p.kind, artId: p.artId || null, slotId: p.slotId || null, dist: +hits[0].distance.toFixed(2) } : null;
     },
     probe(nx = 0, ny = 0.5) {
       const rc = new THREE.Raycaster();
@@ -240,6 +309,9 @@ async function boot() {
       }));
     },
     goToZone, goToArt, openArt: (id) => openArtById(id),
+    solvePuzzle(artId) { return onSolved(artId); },
+    tryDoor, openDoor,
+    setMode(m) { ui.setMode(m); },
     sitZone(zoneId) {
       const s = deps.seats.find((x) => x.zoneId === zoneId);
       if (s) doSit(s);
@@ -261,7 +333,7 @@ function pointIn(a, x, z) {
   return Math.abs(lx) <= a.halfW && Math.abs(lz) <= a.halfD;
 }
 
-// 가구/조형물 충돌 (원형 근사)
+// 가구/조형물 충돌 + 비밀 문벽 통과 판정
 function collectObstacles(layout) {
   const obs = [];
   const k = layout.rotunda.kiosk;
@@ -277,13 +349,116 @@ function collectObstacles(layout) {
     for (const s of slot.room.sculptures || []) add(s.pos[0], s.pos[1], 1.45);
     for (const f of slot.room.flowerBeds || []) add(f.pos[0], f.pos[1], Math.min(f.size[0], f.size[1]) * 0.55);
     if (slot.room.portal) add(slot.room.portal.pos[0], slot.room.portal.pos[1], 1.5);
-    if (slot.room.preset === 'garden') add(0, -2.0, 2.3); // 분수
+    if (slot.room.preset === 'garden') add(0, -2.0, 2.3);
   }
   return obs;
 }
 
+// 보행 가능 판정: 영역 + 장애물 + 경계벽(비밀 문 닫힘/벽면) 차단
+function walkableAt(x, z) {
+  for (const o of player.obstacles) {
+    if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r) {
+      const inside = (player.pos.x - o.x) ** 2 + (player.pos.z - o.z) ** 2 < o.r * o.r;
+      if (!inside) return false;
+    }
+  }
+  for (const a of deps.areas) if (pointIn(a, x, z)) {
+    // 경계벽 판정은 "해당 슬롯 로컬"에서
+    break;
+  }
+  let inArea = false;
+  for (const a of deps.areas) { if (pointIn(a, x, z)) { inArea = true; break; } }
+  if (!inArea) return false;
+  // suite 슬롯 경계벽
+  for (const slot of layout.slots) {
+    if (!slot.room.frontDepth) continue;
+    const tf = slotById[slot.id] || slotTransform(slot);
+    const [lx, lz] = worldToLocal(tf, x, z);
+    if (Math.abs(lx) > slot.room.width / 2 + 0.4) continue;
+    const pz = slot._pz != null ? slot._pz : (slot.room.depth / 2 - slot.room.frontDepth);
+    if (Math.abs(lz - pz) < 0.42) {
+      const door = deps.doors && deps.doors[slot.id];
+      const passable = door && door.open && door.progress > 0.5;
+      if (!passable) return false;
+      if (Math.abs(lx) > SECRET_DOOR_W / 2 - 0.32) return false;   // 문 개구부 밖 벽면
+    }
+  }
+  return true;
+}
+
+/* ── 퍼즐·문 · 진행 ─────────────────────────────────────── */
+function frontArtIds(slot) { return (slot.room.artworks || []).map((a) => a.art); }
+
+function onSolved(artId) {
+  const art = artData[artId];
+  if (!art) return false;
+  const isNew = progress.solve(artId);
+  if (isNew) {
+    const GEM_NAMES = { sapphire: '사파이어', ruby: '루비', emerald: '에메랄드', amethyst: '자수정', topaz: '토파즈' };
+    const gemName = GEM_NAMES[art.hallKey] || '보석';
+    ui.updateHud();
+    friend.celebrate(`와! 정답이야! ${gemName} 보석 +1 💎`);
+    ui.toast(`💎 ${gemName} 보석 +1 (${progress.totalGems()}/50)`);
+  }
+  // 해당 관 문 소켓·개방
+  for (const s of layout.slots) {
+    if (!s.room.frontDepth) continue;
+    const ids = frontArtIds(s);
+    const n = ids.filter((id) => progress.isSolved(id)).length;
+    const door = deps.doors[s.id];
+    if (door) door.setSolved(n);
+    const isThisHall = ids.includes(artId);
+    if (isThisHall && n >= 5 && door && !door.open) {
+      setTimeout(() => openDoor(s.id, true), 350);
+    }
+  }
+  if (ui.refreshPuzzle) ui.refreshPuzzle(artId, isNew);
+  return isNew;
+}
+
+function tryDoor(slotId) {
+  const door = deps.doors[slotId];
+  const slot = layout.slots.find((s) => s.id === slotId);
+  if (!door || !slot) return;
+  if (door.open) return;
+  if (progress.state.mode === 'free') {
+    openDoor(slotId, false);
+    return;
+  }
+  const ids = frontArtIds(slot);
+  const n = ids.filter((id) => progress.isSolved(id)).length;
+  if (n >= 5) { openDoor(slotId, false); return; }
+  ui.toast(`🔒 ${slot.index} ${slot.name} · 관찰 퍼즐 ${n}/5 — 모두 풀면 문이 열려요`);
+  friend.say(`아직 문이 잠겨 있어! 이 방의 그림 5개 퍼즐을 다 풀어 보자! (${n}/5)`, 3600);
+}
+
+function openDoor(slotId, auto) {
+  const door = deps.doors[slotId];
+  const slot = layout.slots.find((s) => s.id === slotId);
+  if (!door || !slot) return;
+  if (door.open) return;
+  door.setOpen(true, false);
+  progress.setDoorOpen(slotId, true);
+  ui.toast(auto ? `🗝️ ${slot.front?.name || slot.name}의 비밀 문이 열렸어요!` : `🗝️ ${slot.name}의 비밀 문이 열렸어요!`);
+  ui.showBanner(`🗝️ ${slot.name} · 문이 열렸어요!`, '이제 안쪽 방으로 걸어 들어갈 수 있어요');
+  friend.celebrate('문이 활짝 열렸어! 안쪽 방으로 걸어 들어가 보자! ✨');
+}
+
+function isBackZone(zoneId) { return /-b$/.test(zoneId || ''); }
+function baseSlotId(zoneId) { return (zoneId || '').replace(/-b$/, ''); }
+
+function zoneUnlocked(zoneId) {
+  if (!isBackZone(zoneId)) return true;
+  const slotId = baseSlotId(zoneId);
+  const door = deps.doors[slotId];
+  if (door && door.open) return true;
+  if (progress.state.mode === 'free') { openDoor(slotId, false); return true; }
+  const slot = layout.slots.find((s) => s.id === slotId);
+  ui.toast(`🔒 ${slot ? slot.name : ''}의 비밀 문이 아직 잠겨 있어요 — 앞방 관찰 퍼즐 5개를 모두 풀어요`);
+  return false;
+}
+
 /* ── 지연 텍스처 로딩 ─────────────────────────────────── */
-// 첫 방문 순간에 텍스처 업로드가 몰려 끊기지 않도록, 한 프레임에 하나씩 미리 올려 둔다
 function warmUpTextures() {
   const seen = new Set();
   const list = [];
@@ -314,12 +489,10 @@ function loadArt(artId, zoneId) {
   if (!art || !art.image) return Promise.resolve(null);
   const frames = frameByArt[artId] || [];
   if (frames.length && frames[0].userData.__loaded) return Promise.resolve(null);
-  // CORS 헤더가 없는 출처(메트 등)는 프록시를 먼저 쓴다 → 콘솔 오류 없이 로드
-  const primary = art.proxy || art.image;
-  const secondary = art.proxy ? art.image : null;
+  const primary = art.image;
+  const secondary = art.proxy || null;
   return imgLoader.load(primary, secondary).then((res) => {
     if (!res) return null;
-    // GPU 업로드가 한 프레임에 몰리지 않도록 프레임 경계에서 교체한다
     return new Promise((resolve) => {
       requestAnimationFrame(() => {
         frames.forEach((f) => {
@@ -330,7 +503,6 @@ function loadArt(artId, zoneId) {
           }
           f.userData.__loaded = true;
         });
-        // 캔버스가 첫 프레임에 업로드되지 않는 경우가 있어 다음 프레임에 한 번 더 올린다
         requestAnimationFrame(() => { res.texture.needsUpdate = true; });
         resolve(res);
       });
@@ -344,52 +516,48 @@ function ensureZone(zoneId) {
   const zone = deps.zones[zoneId];
   if (!ids.length) { zoneState[zoneId] = 'loaded'; return; }
   zoneState[zoneId] = 'loading';
-  const quiet = performance.now() < 4000;   // 부팅 직후에는 토스트를 띄우지 않는다
+  const quiet = performance.now() < 4000;
   if (!quiet) ui.toast(`${zone ? zone.name : ''} · 그림 ${ids.length}점 불러오는 중`);
-  // 한 장씩 순서대로 올린다 (동시 업로드에서 첫 텍스처가 비는 현상 회피)
   const seq = ids.reduce(
-    (p, id) => p.then(() => loadArt(id, zoneId).catch(() => null)).then(() => new Promise((r) => setTimeout(r, 260))),
+    (p, id) => p.then(() => loadArt(id, zoneId).catch(() => null)).then(() => new Promise((r) => setTimeout(r, 240))),
     Promise.resolve()
   );
-  seq
-    .then(() => {
-      zoneState[zoneId] = 'loaded';
-      zoneLoadedAt[zoneId] = performance.now();
-      evictFarZones(zoneId);
-      if (!quiet) ui.toast(`${zone ? zone.name : ''} · 준비 완료`);
-    });
+  seq.then(() => {
+    zoneState[zoneId] = 'loaded';
+    zoneLoadedAt[zoneId] = performance.now();
+    evictFarZones(zoneId);
+    if (!quiet) ui.toast(`${zone ? zone.name : ''} · 준비 완료`);
+    // living/{artId}.mp4 가 있으면 벽면 액자에서 움직이는 그림으로 (도슨트는 원본 유지)
+    if (living) {
+      for (const id of ids) {
+        living.exists(id).then((ok) => { if (ok) living.ensure(id).then(() => ui.updateHud()); }).catch(() => { });
+      }
+    }
+  });
 }
 
-// 멀리 떨어진 존의 텍스처는 놓아준다 (긴 관람에도 메모리가 쌓이지 않도록)
 const zoneLoadedAt = {};
+// 메모리를 아끼려 최근에 본 방 3개(현재 포함)만 텍스처를 유지하고 오래된 방은 원본 텍스처를 놓아준다.
 function evictFarZones(keepId) {
   const loaded = Object.keys(zoneState).filter((z) => zoneState[z] === 'loaded' && z !== keepId && z !== 'rotunda');
-  if (loaded.length <= 4) return;
-  const cur = deps.zones[keepId];
-  const far = loaded
-    .filter((z) => {
-      const zz = deps.zones[z];
-      if (!zz || !cur) return false;
-      return Math.hypot(zz.worldCenter[0] - cur.worldCenter[0], zz.worldCenter[1] - cur.worldCenter[1]) > 42;
-    })
-    .sort((a, b) => (zoneLoadedAt[a] || 0) - (zoneLoadedAt[b] || 0));
-  if (!far.length) return;
-  for (const z of far.slice(0, loaded.length - 4)) {
+  const MAX = 2;
+  if (loaded.length <= MAX) return;
+  const old = loaded.sort((a, b) => (zoneLoadedAt[a] || 0) - (zoneLoadedAt[b] || 0));
+  for (const z of old.slice(0, loaded.length - MAX)) {
     for (const id of zoneArt[z] || []) {
       const frames = frameByArt[id] || [];
       for (const f of frames) {
         const ud = f.userData;
         if (!ud.__loaded) continue;
-        if (ud.planeMat.map && ud.planeMat.map !== ud.placeholder) ud.planeMat.map.dispose();
-        ud.planeMat.map = ud.placeholder;
-        ud.planeMat.needsUpdate = true;
+        if (ud.planeMat.map && ud.planeMat.map !== ud.placeholder && !ud.livingActive) {
+          if (ud.planeMat.map !== ud.__stillMap) ud.planeMat.map.dispose();
+        }
+        if (ud.showPlaceholder) ud.showPlaceholder();
+        else { ud.planeMat.map = ud.placeholder; ud.planeMat.needsUpdate = true; }
         ud.__loaded = false;
       }
       const art = artData[id];
-      if (art) {
-        imgLoader.cache.delete(art.image);
-        if (art.proxy) imgLoader.cache.delete(art.proxy);
-      }
+      if (art) imgLoader.cache.delete(art.image);
     }
     zoneState[z] = 'idle';
   }
@@ -399,35 +567,43 @@ function enterZone(zoneId, first) {
   const z = deps.zones[zoneId];
   if (!z) return;
   document.querySelector('#zone-badge b').textContent = z.name;
-  document.querySelector('#zone-badge span').textContent =
-    z.id === 'rotunda' ? '6개의 공간 · 정원 포함' :
-      (z.outdoor ? '야외 · 조각과 벤치' : (z.model || ''));
-  if (!first) ui.showBanner(z.name, z.id === 'rotunda' ? '평면도에서 방을 눌러 바로 이동할 수 있어요' : '');
+  const sub = z.id === 'rotunda' ? '5관 × 2실 10개의 방 · 정원 분수대' :
+    (z.outdoor ? '야외 · 소원 분수대와 조각 정원' :
+      `${z.index ? z.index + ' · ' : ''}${z.zone === 'back' ? '비밀 문 뒤 방' : (z.model || '')}`);
+  document.querySelector('#zone-badge span').textContent = sub;
+  if (!first) {
+    ui.showBanner(z.name, z.id === 'rotunda' ? '평면도에서 방을 눌러 바로 이동할 수 있어요' : (z.line || ''));
+    if (z.line && friend && z.id !== 'rotunda' && z.id !== 'garden') friend.say(z.line, 5600);
+    else if (z.id === 'garden' && friend) friend.say('정원 분수대에 왔어! 모은 보석을 던지고 소원을 빌어 봐! ✨', 5000);
+  }
 }
 
 /* ── 이동 경로 ─────────────────────────────────────────── */
-// 방 안에서 나갈 때·들어갈 때는 방 중앙(벤치·탁자가 있는 자리)을 지나지 않고 출입문을 거친다
 function zoneLocal(zoneId, lz) {
   const z = deps.zones[zoneId];
-  const slot = layout.slots.find((s) => s.id === zoneId);
+  const slot = layout.slots.find((s) => s.id === (z && z.slotId) || s.id === zoneId);
   if (!z || !slot) return null;
-  const tf = { x: z.worldCenter[0], z: z.worldCenter[1], rotY: z.rotY || 0 };
+  const tf = slotById[slot.id];
   return localToWorld(tf, 0, lz);
 }
 
 function doorPoint(zoneId) {
-  const slot = layout.slots.find((s) => s.id === zoneId);
+  const slot = layout.slots.find((s) => s.id === baseSlotId(zoneId));
   if (!slot) return null;
-  return zoneLocal(zoneId, slot.room.depth / 2 - 1.4);
+  return zoneLocal(slot.id, slot.room.depth / 2 - 1.4);
 }
 
 function corridorMid(zoneId) {
-  const slot = layout.slots.find((s) => s.id === zoneId);
+  const slot = layout.slots.find((s) => s.id === baseSlotId(zoneId));
   if (!slot) return null;
   const zStart = slot.room.depth / 2;
   const zEnd = slot.distance - 8.1;
   if (zEnd - zStart < 1.2) return null;
-  return zoneLocal(zoneId, (zStart + zEnd) / 2);
+  return zoneLocal(slot.id, (zStart + zEnd) / 2);
+}
+
+function slotPoint(slotId, lx, lz) {
+  return localToWorld(slotById[slotId], lx, lz);
 }
 
 function routeFromTo(sx, sz, tx, tz, targetZoneId) {
@@ -435,22 +611,47 @@ function routeFromTo(sx, sz, tx, tz, targetZoneId) {
   const cur = player.currentArea();
   const curZone = cur ? cur.zoneId : null;
   const inCorridor = cur && cur.key && String(cur.key).endsWith('-corridor');
+  const curSlot = curZone ? baseSlotId(curZone) : null;
+  const tgtSlot = targetZoneId ? baseSlotId(targetZoneId) : null;
 
-  // 이미 같은 방 안이면 곧장 간다
   if (curZone && targetZoneId && curZone === targetZoneId && !inCorridor) {
     return [[tx, tz]];
   }
-  // 방에서 나가기: 출입문 → 복도 순서
+  // 같은 슬롯 안에서 앞방↔뒷방 이동
+  if (curSlot && tgtSlot && curSlot === tgtSlot && curZone !== 'rotunda' && !inCorridor) {
+    const slot = layout.slots.find((s) => s.id === curSlot);
+    const pz = slot._pz != null ? slot._pz : 0;
+    if (curZone !== targetZoneId) {
+      pts.push(slotPoint(curSlot, 0, pz + 2.2));
+      pts.push(slotPoint(curSlot, 0, pz - 2.2));
+    }
+    pts.push([tx, tz]);
+    return pts;
+  }
+  // 방에서 나가기: 출입문 → 복도 순서 (뒷방이면 비밀 문도 지난다)
   if (curZone && curZone !== 'rotunda') {
+    if (isBackZone(curZone)) {
+      const slot = layout.slots.find((s) => s.id === curSlot);
+      const pz = slot && slot._pz != null ? slot._pz : 0;
+      pts.push(slotPoint(curSlot, 0, pz + 2.2));
+    }
     if (!inCorridor) { const d = doorPoint(curZone); if (d) pts.push(d); }
     const m = corridorMid(curZone); if (m) pts.push(m);
   }
   if (targetZoneId === 'rotunda' || !targetZoneId) {
     pts.push([tx, tz]);
-  } else {
+  } else if (tgtSlot) {
     if (curZone !== 'rotunda' || inCorridor) pts.push([0, 0]);
     const m = corridorMid(targetZoneId); if (m) pts.push(m);
     const d = doorPoint(targetZoneId); if (d) pts.push(d);
+    if (isBackZone(targetZoneId)) {
+      const slot = layout.slots.find((s) => s.id === tgtSlot);
+      const pz = slot && slot._pz != null ? slot._pz : 0;
+      pts.push(slotPoint(tgtSlot, 0, pz + 2.2));
+      pts.push(slotPoint(tgtSlot, 0, pz - 2.2));
+    }
+    pts.push([tx, tz]);
+  } else {
     pts.push([tx, tz]);
   }
   return pts.filter((p, i, arr) => i === 0 || Math.hypot(p[0] - arr[i - 1][0], p[1] - arr[i - 1][1]) > 0.6);
@@ -460,7 +661,6 @@ function zoneAt(x, z) {
   for (const a of deps.areas) {
     if (pointIn(a, x, z)) return a.zoneId;
   }
-  // 가장 가까운 존
   let best = 'rotunda', bd = Infinity;
   for (const z2 of Object.values(deps.zones)) {
     const d = Math.hypot(z2.worldCenter[0] - x, z2.worldCenter[1] - z);
@@ -473,27 +673,25 @@ function goToZone(zoneId, warp, worldPt) {
   const z = deps.zones[zoneId];
   if (!z) return;
   ui.close();
+  if (!zoneUnlocked(zoneId)) return;
   let target;
   if (warp && worldPt && player.isWalkable(worldPt.x, worldPt.z)) {
     target = [worldPt.x, worldPt.z];
   } else if (zoneId === 'rotunda') {
     target = [0, 1.5];
   } else if (z.outdoor) {
-    target = localToWorld({ x: z.worldCenter[0], z: z.worldCenter[1], rotY: z.rotY }, 0, 6.5);
+    target = localToWorld(slotById[z.id], 0, 6.5);
   } else {
-    const slot = layout.slots.find((s) => s.id === zoneId);
-    target = localToWorld({ x: z.worldCenter[0], z: z.worldCenter[1], rotY: z.rotY }, 0, slot.room.depth / 2 - 2.4);
+    const slot = layout.slots.find((s) => s.id === (z.slotId || zoneId));
+    const lc = z.localCenter || [0, slot.room.depth / 2 - 2.4];
+    target = localToWorld(slotById[slot.id], lc[0], lc[1] + (z.zone === 'back' ? 0 : 0));
   }
   if (warp) {
     if (player.mode === 'seated') { player.standUp(); ui.hideSitCard(); }
-    player.route = null;
-    player.routeOnArrive = null;
-    player.mode = 'free';
-    player.vel.x = player.vel.z = 0;
-    player.pos.x = target[0];
-    player.pos.z = target[1];
-    player.pitch = 0;
-    player.bob = 0;
+    player.route = null; player.routeOnArrive = null;
+    player.mode = 'free'; player.vel.x = player.vel.z = 0;
+    player.pos.x = target[0]; player.pos.z = target[1];
+    player.pitch = 0; player.bob = 0;
     if (zoneId !== 'rotunda' && z.worldCenter) {
       const distC = Math.hypot(z.worldCenter[0] - target[0], z.worldCenter[1] - target[1]);
       if (distC > 0.5) player.faceTo(z.worldCenter[0], z.worldCenter[1]);
@@ -517,13 +715,15 @@ function openArtById(artId) {
   const art = artData[artId];
   if (!art) return;
   const zoneId = Object.keys(zoneArt).find((z) => zoneArt[z].includes(artId));
-  ui.showDocent(art, zoneId && deps.zones[zoneId] ? deps.zones[zoneId].name : '');
+  ui.showDocent(art, zoneId && deps.zones[zoneId] ? deps.zones[zoneId].name : '', zoneId || '');
 }
 
 function approachArt(entry) {
   const art = artData[entry.artId];
   if (!art) return;
-  ensureZone(entry.zoneId);
+  const zoneId = entry.zoneId;
+  if (isBackZone(zoneId) && !zoneUnlocked(zoneId)) return;
+  ensureZone(zoneId);
   const mesh = entry.mesh;
   scene.updateMatrixWorld(true);
   const wp = new THREE.Vector3();
@@ -534,7 +734,6 @@ function approachArt(entry) {
     mesh.getWorldQuaternion(q);
     normal.applyQuaternion(q);
   } else {
-    // 조각: 현재 위치에서 조각을 바라보는 방향의 반대로 선다
     normal.set(player.pos.x - wp.x, 0, player.pos.z - wp.z).normalize();
   }
   let vx = 0, vz = 0, ok = false;
@@ -548,9 +747,8 @@ function approachArt(entry) {
 
   const distNow = Math.hypot(player.pos.x - wp.x, player.pos.z - wp.z);
   const openIt = () => {
-    player.faceTo(wp.x, wp.z);
-    player.pitch = -0.02;
-    ui.showDocent(art, deps.zones[entry.zoneId] ? deps.zones[entry.zoneId].name : '');
+    // 도착한 뒤에도 시선을 억지로 꺾지 않고 제자리에서 도슨트만 연다
+    ui.showDocent(art, deps.zones[entry.zoneId] ? deps.zones[entry.zoneId].name : '', entry.zoneId);
   };
   if (distNow < 3.4 && player.zoneId() === entry.zoneId) {
     openIt();
@@ -565,18 +763,18 @@ function approachArt(entry) {
 function goToArt(zoneId, artId) {
   const art = artData[artId];
   const entry = deps.interactiveArt.find((e) => e.artId === artId);
-  if (!entry) { if (art) ui.showDocent(art, zoneId); return; }
+  if (!entry) { if (art) ui.showDocent(art, zoneId, zoneId); return; }
   ui.close();
+  if (isBackZone(entry.zoneId) && !zoneUnlocked(entry.zoneId)) return;
   ensureZone(entry.zoneId);
   approachArt(entry);
 }
 
 /* ── 입력 ─────────────────────────────────────────────── */
-// 입력 장치(키보드·마우스·터치)는 input.js 가 맡고, 여기서는 "무엇을 눌렀는지"만 판정해 넘긴다.
 const input = { forward: false, back: false, left: false, right: false, run: false };
 let controls = null;
-
 let pickablesForTest = [];
+
 function wireInput(pickables) {
   pickablesForTest = pickables;
   const ray = new THREE.Raycaster();
@@ -588,21 +786,38 @@ function wireInput(pickables) {
     return hits.length ? hits[0].object.userData.pick || null : null;
   }
 
-  // 탭/클릭 → 동작. 무언가를 눌렀으면 true (빈 곳 클릭이면 시선 고정으로 넘어간다)
   function tap(px, py) {
     const pick = pickAt(px, py);
     if (!pick) return false;
-    if (pick.kind === 'art') approachArt(pick.entry);
+    // 그림 클릭 → 카메라를 움직이지 않고 지금 서 있는 제자리에서 바로 도슨트를 연다
+    if (pick.kind === 'art') openArtInPlace(pick.entry);
     else if (pick.kind === 'seat') sitDown(pick.seat);
     else if (pick.kind === 'kiosk') ui.showCourses();
     else if (pick.kind === 'portal') {
       const gardenSlot = layout.slots.find((s) => s.id === 'garden');
       ui.showPortal(gardenSlot.room.portal, deps.zones.garden ? deps.zones.garden.name : '정원');
+    } else if (pick.kind === 'door') {
+      const slotId = pick.slotId;
+      // 문 앞까지 다가가서 연다
+      const door = deps.doors[slotId];
+      if (door) {
+        const slot = layout.slots.find((s) => s.id === slotId);
+        const pz = slot._pz != null ? slot._pz : 0;
+        const stand = slotPoint(slotId, 0, pz + 2.6);
+        const dNow = Math.hypot(player.pos.x - stand[0], player.pos.z - stand[1]);
+        if (dNow < 4.0) tryDoor(slotId);
+        else {
+          // 문까지는 현재 자리에서 곧바로 걸어간다 (중앙·복도 우회 없음)
+          player.walkTo([[stand[0], stand[1]]], { speed: 5.2, onArrive: () => tryDoor(slotId) });
+          ui.toast('비밀 문 앞으로 이동');
+        }
+      }
+    } else if (pick.kind === 'fountain') {
+      onFountainOpen();
     }
     return true;
   }
 
-  // 조준점 강조용 — 동작 없이 무엇을 가리키는지만
   function probe(px, py) { return !!pickAt(px, py); }
 
   controls = createInput({
@@ -620,16 +835,36 @@ function wireInput(pickables) {
   });
 }
 
+function openArtInPlace(entry) {
+  const art = artData[entry.artId];
+  if (!art) return;
+  ensureZone(entry.zoneId);
+  ui.showDocent(art, deps.zones[entry.zoneId] ? deps.zones[entry.zoneId].name : '', entry.zoneId);
+}
+
+// 벤치 클릭 → 중앙·복도 우회 없이 현재 자리에서 벤치까지 곧바로 걸어가 앉는다
 function sitDown(seat) {
   ensureZone(seat.zoneId);
-  doSit(seat);
+  if (ui.close) ui.close();
+  if (player.mode === 'seated') {
+    // 다른 벤치를 눌렀다면 먼저 일어나서 그쪽으로 간다
+    player.standUp();
+    ui.hideSitCard();
+  }
+  const dist = Math.hypot(player.pos.x - seat.seatPos.x, player.pos.z - seat.seatPos.z);
+  if (dist < 1.15) { doSit(seat); return; }
+  player.walkTo([[seat.seatPos.x, seat.seatPos.z]], {
+    speed: 4.4,
+    onArrive: () => doSit(seat)
+  });
+  ui.toast(`${seat.label || '벤치'} 쪽으로 이동`);
 }
 
 function doSit(seat) {
   player.sit(seat);
   const z = deps.zones[seat.zoneId];
   ui.showSitCard(`${seat.label} · ${z ? z.name : ''}`, seat.view || '');
-  ui.close();
+  if (ui.close && !document.querySelector('#modal')?.classList.contains('hidden')) ui.close();
 }
 
 function wireButtons() {
@@ -642,6 +877,65 @@ function wireButtons() {
     player.standUp();
     ui.hideSitCard();
   });
+  const storyBtn = document.getElementById('btn-story');
+  if (storyBtn) storyBtn.addEventListener('click', () => ui.showStorybook());
+  const modeBtn = document.getElementById('btn-mode');
+  if (modeBtn) modeBtn.addEventListener('click', () => ui.setMode(progress.state.mode === 'escape' ? 'free' : 'escape'));
+  const friendBtn = document.getElementById('btn-friend');
+  if (friendBtn) friendBtn.addEventListener('click', () => onFriendToggle());
+  const livingBtn = document.getElementById('btn-living');
+  if (livingBtn) livingBtn.addEventListener('click', () => onLivingToggle());
+  const wishBtn = document.getElementById('btn-wish');
+  if (wishBtn) wishBtn.addEventListener('click', () => onFountainOpen());
+}
+
+function onFriendToggle() {
+  const on = !(progress.state.friendOn !== false);
+  progress.setFriendOn(on);
+  friend.setEnabled(on);
+  ui.updateHud();
+  ui.toast(on ? '✨ 별빛 친구 ON' : '✨ 별빛 친구 OFF');
+}
+function onModeChanged(mode) {
+  ui.updateHud();
+  if (mode === 'free') {
+    ui.toast('🖼 자유 관람 모드 · 비밀 문을 누르면 바로 열려요');
+    friend.say('자유 관람 모드야! 문을 누르면 바로 열수 있어 ✨', 3800);
+  } else {
+    ui.toast('🗝️ 방탈출 모드 · 그림 퍼즐 5개를 풀어야 문이 열려요');
+    friend.say('방탈출 모드! 그림마다 숨은 퍼즐을 찾아 문을 열자!', 4000);
+  }
+}
+function onLivingToggle() {
+  const on = !(progress.state.livingOn !== false);
+  progress.setLivingOn(on);
+  living.setEnabled(on);
+  // 아직 확인 안 한 living 파일이 있으면 확인
+  if (on) for (const z of Object.keys(zoneState)) if (zoneState[z] === 'loaded') for (const id of zoneArt[z] || []) living.ensure(id).catch(() => { });
+  ui.updateHud();
+  ui.toast(on ? '🎞 움직이는 그림 ON' : '🎞 움직이는 그림 OFF (원본 정지)');
+}
+
+/* ── 소원 분수대 · 스토리 ─────────────────────────────── */
+function onFountainOpen() {
+  ui.showFountain();
+}
+function onFountainThrow(added) {
+  if (!fountainFX) return;
+  added.forEach((g) => fountainFX.addGem(g.hall, true));
+  ui.updateHud();
+}
+function onWishMade(text, gems) {
+  const w = progress.addWish(text, gems);
+  if (fountainFX) fountainFX.fly();
+  ui.updateHud();
+  ui.toast('🕊 비둘기가 소원을 물고 날아올랐어요!');
+  friend.say('비둘기가 네 소원을 하늘로 가져갔어! 🕊✨', 4500);
+  return w;
+}
+function onStorySaved() {
+  ui.updateHud();
+  friend.celebrate('이야기를 들려줘서 고마워! 📖 스토리북 도장을 받았어!');
 }
 
 function onResize() {
@@ -654,17 +948,19 @@ function onResize() {
 let last = performance.now();
 let hudTimer = 0;
 let currentZoneShown = 'rotunda';
+let clockT = 0;
 
 function animate() {
   requestAnimationFrame(animate);
   const now = performance.now();
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  clockT += dt;
 
   if (controls) controls.update(dt);
   player.update(dt, input);
 
-  // 조명 리깅: 거리에 따라 세기를 줄인다 (셰이더 재컴파일을 피하려 항상 켜 둔다)
+  // 조명 리깅
   for (const l of deps.lights) {
     const z = deps.zones[l.zoneId];
     if (!z) continue;
@@ -673,7 +969,22 @@ function animate() {
     l.light.intensity = l.base * f;
   }
 
-  // 존 진입 감지 + 지연 로딩
+  // 비밀 문 애니메이션
+  for (const door of Object.values(deps.doors || {})) door.update(dt);
+
+  // 분수대 보석·비둘기
+  if (fountainFX) fountainFX.update(dt, clockT);
+
+  // 움직이는 그림 텍스처 갱신
+  if (living) living.tick();
+
+  // 별빛 친구
+  if (friend) {
+    const moving = (input.forward || input.back || input.left || input.right) || player.mode === 'auto';
+    friend.update(dt, camera, moving);
+  }
+
+  // 존 진입 감지 + 지연 로딩 (뒷방은 들어갈 때만 로딩)
   if (now - lastZoneCheck > 300) {
     lastZoneCheck = now;
     const zid = player.zoneId();
@@ -682,10 +993,29 @@ function animate() {
       enterZone(zid);
     }
     if (zid) ensureZone(zid);
-    // 인접 존(문 너머)도 미리 준비
-    for (const z of Object.values(deps.zones)) {
-      const d = Math.hypot(z.worldCenter[0] - player.pos.x, z.worldCenter[1] - player.pos.z);
-      if (d < z.radius + 7) ensureZone(z.id);
+  }
+
+  // 그림 근처를 지나가면 별빛 친구가 호기심 질문을 던진다
+  if (now - lastFriendCheck > 500) {
+    lastFriendCheck = now;
+    if (friend && friend.enabled && !friend.saying && player.mode !== 'seated') {
+      const zid = player.zoneId();
+      if (zid && zid !== 'rotunda' && zid !== 'garden') {
+        let nearest = null, nd = 99;
+        for (const e of deps.interactiveArt) {
+          if (e.zoneId !== zid || e.sculpture) continue;
+          const wp = new THREE.Vector3(); e.mesh.getWorldPosition(wp);
+          const d = Math.hypot(wp.x - player.pos.x, wp.z - player.pos.z);
+          if (d < nd) { nd = d; nearest = e; }
+        }
+        if (nearest && nd < 4.2 && (lastFriendArt !== nearest.artId || now - lastFriendArtAt > 24000)) {
+          const art = artData[nearest.artId];
+          if (art) {
+            lastFriendArt = nearest.artId; lastFriendArtAt = now;
+            friend.say(`《${art.title}》 — ${art.kid.q}`, 5200);
+          }
+        }
+      }
     }
   }
 

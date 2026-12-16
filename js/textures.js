@@ -227,11 +227,10 @@ export const TEX = {
     return tex(c);
   },
 
-  // 작품 라벨/플레이스홀더 카드
+  // 작품 라벨/플레이스홀더 카드 (GPU 메모리를 아끼려 256×330 로 작게 만든다)
   labelCard(title, artist, bg = '#2f3338', note = '') {
-    const W = 480, H = 620, { c, x } = canvas2d(W, H);
+    const W = 176, H = 228, k = W / 480, { c, x } = canvas2d(W, H);
     x.fillStyle = bg; x.fillRect(0, 0, W, H);
-    // 배경 밝기에 따라 글자색을 바꾼다
     const hx = String(bg).replace('#', '');
     const n = parseInt(hx.length === 3 ? hx.split('').map((q) => q + q).join('') : hx, 16) || 0;
     const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -243,26 +242,26 @@ export const TEX = {
     g.addColorStop(1, 'rgba(0,0,0,0.14)');
     x.fillStyle = g; x.fillRect(0, 0, W, H);
     x.strokeStyle = lum > 0.55 ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.16)';
-    x.lineWidth = 2;
-    x.strokeRect(22, 22, W - 44, H - 44);
+    x.lineWidth = 1.5;
+    x.strokeRect(22 * k, 22 * k, W - 44 * k, H - 44 * k);
     x.fillStyle = ink;
     x.textAlign = 'center';
-    x.font = '600 30px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
+    x.font = `600 ${Math.round(30 * k)}px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif`;
     const words = String(title).split(' ');
     let line = '', lines = [];
     for (const w of words) {
       const t2 = line ? line + ' ' + w : w;
-      if (x.measureText(t2).width > W - 96) { lines.push(line); line = w; } else line = t2;
+      if (x.measureText(t2).width > W - 96 * k) { lines.push(line); line = w; } else line = t2;
     }
     if (line) lines.push(line);
-    lines.slice(0, 4).forEach((ln, i) => x.fillText(ln, W / 2, H / 2 - 26 + i * 38));
+    lines.slice(0, 4).forEach((ln, i) => x.fillText(ln, W / 2, H / 2 - 26 * k + i * 38 * k));
     x.fillStyle = ink2;
-    x.font = '400 20px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
-    x.fillText(String(artist || ''), W / 2, H / 2 + 116);
+    x.font = `400 ${Math.round(20 * k)}px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif`;
+    x.fillText(String(artist || ''), W / 2, H / 2 + 116 * k);
     if (note) {
       x.fillStyle = ink3;
-      x.font = '400 16px system-ui,sans-serif';
-      x.fillText(note, W / 2, H - 56);
+      x.font = `400 ${Math.round(16 * k)}px system-ui,sans-serif`;
+      x.fillText(note, W / 2, H - 56 * k);
     }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;

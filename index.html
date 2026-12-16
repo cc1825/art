@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>메타버스 미술관 · 3D 프로토타입</title>
+<title>이야기가 움직이는 미술관 · 어린이 상상력 기획 전시</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -14,13 +14,20 @@
   <div class="brand">
     <span class="brand-mark">◈</span>
     <span class="brand-text">
-      <b>메타버스 미술관</b>
-      <i>Metaverse Museum · 3D prototype</i>
+      <b>이야기가 움직이는 미술관</b>
+      <i>어린이 상상력 기획 전시 · 1차 10실</i>
     </span>
   </div>
   <div class="hud-right">
+    <div id="hud-stats" title="모은 보석 · 스토리북 도장">
+      <span class="stat">💎 <b id="gem-count">0</b><i>/50</i></span>
+      <span class="stat">📖 <b id="stamp-count">0</b></span>
+    </div>
+    <button id="btn-mode" class="pill on" type="button" aria-pressed="true" title="방탈출 모드 ↔ 자유 관람 모드">🗝️ 방탈출 모드</button>
+    <button id="btn-friend" class="pill on" type="button" aria-pressed="true" title="날아다니는 별빛 친구 ON/OFF">✨ 별빛 친구 ON</button>
+    <button id="btn-living" class="pill on" type="button" aria-pressed="true" title="living/{id}.mp4 가 있는 그림을 움직이는 그림으로">🎞 움직이는 그림 ON</button>
     <button id="btn-look" type="button" aria-pressed="false" title="마우스만 움직여 둘러보기 · ESC 로 해제">🖱 시선 고정</button>
-    <div id="zone-badge"><b>중앙 로툰다</b><span>6개의 공간</span></div>
+    <div id="zone-badge"><b>중앙 로툰다</b><span>5관 × 2실 10개의 방 · 정원 분수대</span></div>
   </div>
 </header>
 
@@ -31,6 +38,8 @@
 
 <div id="banner" class="hidden"><b></b><span></span></div>
 
+<div id="friend-bubble" class="hidden" aria-live="polite"></div>
+
 <div id="joystick" aria-hidden="true">
   <div class="stick-base"><div class="stick-knob"></div></div>
 </div>
@@ -40,12 +49,14 @@
 </div>
 
 <div id="hud-bottom">
+  <button id="btn-story" type="button">📖 스토리북 0</button>
+  <button id="btn-wish" type="button">🕊 소원 분수대</button>
   <button id="btn-course" type="button">🧭 관람 코스</button>
   <button id="btn-garden" type="button">🌳 정원으로</button>
   <button id="btn-help" type="button">?</button>
 </div>
-<div id="hint">클릭하면 마우스로 둘러보기(ESC 해제) · 휠 확대 · R 줌 초기화 · WASD 이동 · Shift 달리기 · 작품·벤치를 누르면 해설/앉기</div>
-<div id="hint-touch">왼쪽 절반을 눌러 밀면 이동(끝까지 밀면 달리기) · 오른쪽 절반 드래그로 둘러보기 · 두 손가락으로 확대 · 작품·벤치를 누르면 해설/앉기</div>
+<div id="hint">클릭하면 마우스로 둘러보기(ESC 해제) · 휠 확대 · R 줌 초기화 · WASD 이동 · Shift 달리기 · 작품을 누르면 해설/관찰 퍼즐 · 문을 누르면 열기</div>
+<div id="hint-touch">왼쪽 절반을 눌러 밀면 이동(끝까지 밀면 달리기) · 오른쪽 절반 드래그로 둘러보기 · 두 손가락으로 확대 · 작품을 누르면 해설/퍼즐</div>
 
 <div id="sit-card" class="hidden">
   <div class="sit-text"><b></b><span></span></div>
@@ -65,8 +76,8 @@
 <div id="loading">
   <div class="load-inner">
     <div class="load-mark">◈</div>
-    <h1>메타버스 미술관</h1>
-    <p class="load-sub">중앙 로툰다와 복도만 먼저 짓고, 방의 그림은 들어갈 때 하나씩 불러옵니다.</p>
+    <h1>이야기가 움직이는 미술관</h1>
+    <p class="load-sub">5관 × 2실, 열 개의 방과 다섯 개의 비밀 문을 짓고 있어요.<br>그림은 들어간 방에서 하나씩 불러옵니다.</p>
     <div class="load-bar"><i></i></div>
     <div class="load-msg">건물을 짓는 중…</div>
   </div>

@@ -1,6 +1,7 @@
-// ui.js — 도슨트 모달 · 코스 · 포털 · 벤치 카드 · 토스트/배너
-// 도슨트의 "읽어주기"는 MP3 대신 브라우저 음성(speechSynthesis, ko-KR)으로 문장을 이어 읽는다.
-export function createUI({ layout, artworks, goToArt, goToZone }) {
+// ui.js — 도슨트 모달 · 관찰 퍼즐 · 이야기 녹음 · 스토리북 · 소원 분수대 · 코스 · 포털 · 토스트/배너
+// 도슨트의 "읽어주기"는 브라우저 음성(speechSynthesis, ko-KR)으로 문장을 이어 읽는다.
+// 도슨트 패널의 그림은 언제나 원본 정지 명화(art.image)다 (벽면 액자만 living 영상으로 바뀔 수 있음).
+export function createUI({ layout, artworks, progress, goToArt, goToZone, actions }) {
   const $ = (s) => document.querySelector(s);
   const modal = $('#modal');
   const body = modal.querySelector('.modal-body');
@@ -11,16 +12,34 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
   let toastTimer = null;
   let bannerTimer = null;
   const speech = createSpeech();
+  let currentDocent = null;     // { art, zoneName, zoneId }
+  let recorder = null;          // 활성 녹음 세션
+
+  const HALL_NAMES = {
+    sapphire: { name: '사파이어', color: '#3d6fe6', icon: '💎' },
+    ruby: { name: '루비', color: '#d63b58', icon: '💎' },
+    emerald: { name: '에메랄드', color: '#2b9a6b', icon: '💎' },
+    amethyst: { name: '자수정', color: '#8a4fd3', icon: '💎' },
+    topaz: { name: '토파즈', color: '#d99a1f', icon: '💎' }
+  };
+
+  function stopRecorder() {
+    if (!recorder) return;
+    try { if (recorder.mediaRecorder && recorder.mediaRecorder.state !== 'inactive') recorder.mediaRecorder.stop(); } catch (e) { /* noop */ }
+    try { if (recorder.stream) recorder.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* noop */ }
+    clearInterval(recorder.timer);
+    recorder = null;
+  }
 
   function open(html, opts = {}) {
     releasePointerLock();
-    speech.stop();            // 다른 작품·다른 패널로 넘어가면 이전 발화는 즉시 정리
+    speech.stop();
+    stopRecorder();
     body.innerHTML = html;
     sheet.classList.toggle('doc', !!opts.doc);
     modal.classList.remove('hidden');
     body.scrollTop = 0;
     if (opts.doc) {
-      // 큰 화면에서 그림만 가득 보고 싶을 때를 위해 접기 버튼을 붙인다
       const root = body.querySelector('.docent');
       const btn = body.querySelector('.panel-toggle');
       if (root && btn) {
@@ -32,13 +51,11 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
       }
     }
   }
-  function close() { speech.stop(); modal.classList.add('hidden'); sheet.classList.remove('doc'); body.innerHTML = ''; }
+  function close() { speech.stop(); stopRecorder(); modal.classList.add('hidden'); sheet.classList.remove('doc'); body.innerHTML = ''; currentDocent = null; }
 
   modal.querySelector('.modal-backdrop').addEventListener('click', close);
   modal.querySelector('.modal-close').addEventListener('click', close);
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close();
-  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 
   function showBanner(title, sub) {
     banner.querySelector('b').textContent = title;
@@ -52,11 +69,194 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
   }
 
-  function showDocent(art, zoneName) {
+  function updateHud() {
+    const st = progress.state;
+    const gc = $('#gem-count'); if (gc) gc.textContent = String(progress.totalGems());
+    const sc = $('#stamp-count'); if (sc) sc.textContent = String((st.stories || []).length);
+    const sb = $('#btn-story'); if (sb) sb.textContent = `📖 스토리북 ${(st.stories || []).length}`;
+    const mb = $('#btn-mode');
+    if (mb) {
+      const free = st.mode === 'free';
+      mb.textContent = free ? '🖼 자유 관람 모드' : '🗝️ 방탈출 모드';
+      mb.setAttribute('aria-pressed', String(!free));
+      mb.classList.toggle('on', !free);
+    }
+    const fb = $('#btn-friend');
+    if (fb) {
+      const on = st.friendOn !== false;
+      fb.textContent = on ? '✨ 별빛 친구 ON' : '✨ 별빛 친구 OFF';
+      fb.setAttribute('aria-pressed', String(on));
+      fb.classList.toggle('on', on);
+    }
+    const lb = $('#btn-living');
+    if (lb) {
+      const on = st.livingOn !== false;
+      lb.textContent = on ? '🎞 움직이는 그림 ON' : '🎞 움직이는 그림 OFF';
+      lb.setAttribute('aria-pressed', String(on));
+      lb.classList.toggle('on', on);
+    }
+  }
+
+  function setMode(mode) {
+    progress.setMode(mode);
+    updateHud();
+    if (actions.onModeChanged) actions.onModeChanged(progress.state.mode);
+  }
+
+  function puzzleHtml(art) {
+    if (!art.puzzle) return '';
+    const solved = progress.isSolved(art.id);
+    const hall = HALL_NAMES[art.hallKey] || HALL_NAMES.sapphire;
+    if (solved) {
+      return `<div class="puzzle-card solved" data-puzzle="${art.id}">
+        <div class="pz-head"><b>🔍 관찰 퍼즐</b><span class="pz-badge">✅ 해결 · ${hall.icon} ${hall.name} 보석 획득</span></div>
+        <div class="pz-q">${escapeHtml(art.puzzle.q)}</div>
+        <div class="pz-solved-msg">${hall.icon} ${hall.name} 보석을 스토리북에 담았어요!</div>
+      </div>`;
+    }
+    return `<div class="puzzle-card" data-puzzle="${art.id}">
+      <div class="pz-head"><b>🔍 관찰 퍼즐</b><span class="pz-reward">정답을 맞히면 ${hall.icon} ${hall.name} 보석 +1</span></div>
+      <div class="pz-q">${escapeHtml(art.puzzle.q)}</div>
+      <div class="pz-options">
+        ${art.puzzle.options.map((o, i) => `<button type="button" class="pz-opt" data-idx="${i}">${escapeHtml(o)}</button>`).join('')}
+      </div>
+      <div class="pz-hint" hidden>💡 ${escapeHtml(art.puzzle.hint || '')}</div>
+    </div>`;
+  }
+
+  function bindPuzzle(art) {
+    const card = body.querySelector('.puzzle-card');
+    if (!card || progress.isSolved(art.id)) return;
+    const hint = card.querySelector('.pz-hint');
+    card.querySelectorAll('.pz-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (progress.isSolved(art.id)) return;
+        const idx = Number(btn.dataset.idx);
+        if (idx === art.puzzle.answer) {
+          card.querySelectorAll('.pz-opt').forEach((b) => { b.disabled = true; if (Number(b.dataset.idx) === idx) b.classList.add('correct'); });
+          card.classList.add('solved-now');
+          if (actions.onSolved) actions.onSolved(art.id);
+          // 카드 내용을 해결 상태로 교체
+          setTimeout(() => {
+            const wrap = body.querySelector('.puzzle-card');
+            if (wrap && wrap.dataset.puzzle === art.id) {
+              const tmp = document.createElement('div');
+              tmp.innerHTML = puzzleHtml(art);
+              wrap.replaceWith(tmp.firstElementChild);
+            }
+          }, 420);
+        } else {
+          btn.classList.add('wrong');
+          btn.disabled = true;
+          if (hint) hint.hidden = false;
+          card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+        }
+      });
+    });
+  }
+
+  function recorderHtml(art) {
+    return `<div class="recorder" hidden data-recorder="${art.id}">
+      <div class="rec-head"><b>🎙️ 이야기 녹음</b><span>녹음하거나 메모를 남기면 <b>📖 스토리북 도장</b>을 받아요</span></div>
+      <label class="rec-row"><span>이야기 제목</span><input class="rec-title" type="text" maxlength="80" placeholder="예: 모나리자가 웃는 비밀" value="${escapeAttr(art.title)} 이야기"></label>
+      <label class="rec-row"><span>메모 (선택)</span><textarea class="rec-memo" rows="2" maxlength="400" placeholder="은서가 지어낸 이야기를 적어 두세요"></textarea></label>
+      <div class="rec-controls">
+        <button type="button" class="rec-btn rec-start">⏺ 녹음 시작</button>
+        <button type="button" class="rec-btn rec-stop" disabled>⏹ 녹음 끝</button>
+        <span class="rec-timer">0:00</span>
+      </div>
+      <audio class="rec-audio" controls hidden></audio>
+      <div class="rec-status">🎤 마이크를 쓰려면 허용을 눌러 주세요. 마이크가 없어도 메모만으로 저장할 수 있어요.</div>
+      <button type="button" class="rec-save">📖 스토리북에 저장하고 도장 받기</button>
+    </div>`;
+  }
+
+  function bindRecorder(art) {
+    const box = body.querySelector('.recorder');
+    if (!box) return;
+    let chunks = [], mediaRecorder = null, stream = null, recordedAudio = null, timerInt = null, t0 = 0, recording = false;
+    const btnStart = box.querySelector('.rec-start');
+    const btnStop = box.querySelector('.rec-stop');
+    const timerEl = box.querySelector('.rec-timer');
+    const audioEl = box.querySelector('.rec-audio');
+    const statusEl = box.querySelector('.rec-status');
+    const btnSave = box.querySelector('.rec-save');
+
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+    btnStart.addEventListener('click', async () => {
+      if (recording) return;
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          throw new Error('mic unsupported');
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+        mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        chunks = [];
+        mediaRecorder.addEventListener('dataavailable', (e) => { if (e.data && e.data.size) chunks.push(e.data); });
+        mediaRecorder.addEventListener('stop', () => {
+          try {
+            const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            const fr = new FileReader();
+            fr.onload = () => {
+              // 너무 길면 저장 용량을 위해 2.5MB 로 제한
+              recordedAudio = typeof fr.result === 'string' && fr.result.length < 3500000 ? fr.result : null;
+              if (recordedAudio) { audioEl.src = recordedAudio; audioEl.hidden = false; statusEl.textContent = '✅ 녹음 완료! 들어보고 저장해요'; }
+              else statusEl.textContent = '녹음이 너무 길어요. 메모와 함께 짧게 다시 녹음해 주세요.';
+            };
+            fr.readAsDataURL(blob);
+          } catch (e) { statusEl.textContent = '녹음을 저장하지 못했어요. 메모로 저장할 수 있어요.'; }
+          try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* noop */ }
+        });
+        mediaRecorder.start();
+        recording = true;
+        recorder = { mediaRecorder, stream, timer: timerInt };
+        t0 = Date.now();
+        btnStart.disabled = true; btnStop.disabled = false; btnStart.classList.add('recording');
+        statusEl.textContent = '🎙️ 녹음 중… 이야기를 들려주세요!';
+        timerInt = setInterval(() => {
+          timerEl.textContent = fmt((Date.now() - t0) / 1000);
+        }, 200);
+        recorder.timer = timerInt;
+      } catch (e) {
+        statusEl.textContent = '🎤 마이크를 쓸 수 없어요 — 괜찮아요, 메모만으로도 스토리북 도장을 받을 수 있어요!';
+        btnStart.disabled = false; btnStop.disabled = true;
+      }
+    });
+
+    btnStop.addEventListener('click', () => {
+      if (!recording) return;
+      recording = false;
+      clearInterval(timerInt);
+      try { mediaRecorder.stop(); } catch (e) { /* noop */ }
+      btnStart.disabled = false; btnStop.disabled = true; btnStart.classList.remove('recording');
+      recorder = null;
+    });
+
+    btnSave.addEventListener('click', () => {
+      const title = box.querySelector('.rec-title').value.trim();
+      const memo = box.querySelector('.rec-memo').value.trim();
+      if (!title && !memo && !recordedAudio) {
+        statusEl.textContent = '제목이나 메모, 또는 녹음을 남겨 주세요!';
+        return;
+      }
+      const st = progress.addStory({ artId: art.id, title: title || `${art.title} 이야기`, memo, audio: recordedAudio });
+      if (actions.onStorySaved) actions.onStorySaved(st);
+      updateHud();
+      box.classList.add('saved');
+      statusEl.textContent = '📖 스토리북 도장 획득! 내 스토리북에서 언제든 다시 들어볼 수 있어요.';
+      btnSave.disabled = true;
+      toast('📖 스토리북 도장 획득!');
+    });
+  }
+
+  function showDocent(art, zoneName, zoneId) {
     if (!art) return;
+    currentDocent = { art, zoneName, zoneId };
     const kid = art.kid || { q: '', play: '' };
     const img = art.image
       ? `<img src="${art.image}" alt="${escapeAttr(art.title)}" draggable="false">`
@@ -66,6 +266,7 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
         <button class="panel-toggle" type="button" aria-expanded="true">그림만 ⟩</button>
         <div class="viewer" tabindex="0">
           ${img}
+          <div class="viewer-note">원본 명화 · 도슨트 화면은 언제나 정지 원본</div>
         </div>
         <aside class="info">
           <div class="info-head">
@@ -74,6 +275,7 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
             <div class="sub">${escapeHtml(art.titleEn || '')}</div>
             <div class="info-actions">
               <button class="speak-btn" type="button" aria-pressed="false">🔊 읽어주기</button>
+              <button class="rec-toggle" type="button" aria-pressed="false">🎙️ 이야기 녹음</button>
             </div>
             <div class="meta">
               <span>${escapeHtml(art.artist || '')}</span>
@@ -95,13 +297,14 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
             <div class="tab-body" data-body="adult" style="display:none">
               <p style="margin:0">${escapeHtml(art.adult || '')}</p>
             </div>
+            <div class="puzzle-slot">${puzzleHtml(art)}</div>
+            <div class="recorder-slot">${recorderHtml(art)}</div>
           </div>
-          <div class="info-foot">${art.image ? '그림을 누르면 확대 · 드래그로 이동' : '3D 오브제로 전시 중'}</div>
+          <div class="info-foot">${art.image ? '그림을 누르면 확대 · 드래그로 이동' : '3D 오브제로 전시 중'} · 퍼즐을 맞히면 보석 💎</div>
         </aside>
       </div>
     `, { doc: true });
 
-    // 🔊 읽어주기 — 한 번 누르면 읽고, 다시 누르면 멈춘다
     const spk = body.querySelector('.speak-btn');
     if (spk) {
       speech.bind(spk);
@@ -115,6 +318,18 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
       });
     }
 
+    const recBtn = body.querySelector('.rec-toggle');
+    const recBox = body.querySelector('.recorder');
+    if (recBtn && recBox) {
+      recBtn.addEventListener('click', () => {
+        const show = recBox.hidden;
+        recBox.hidden = !show;
+        recBtn.setAttribute('aria-pressed', String(show));
+        recBtn.classList.toggle('on', show);
+        if (show) recBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+
     const tabs = body.querySelectorAll('.tabs button');
     tabs.forEach((b) => b.addEventListener('click', () => {
       tabs.forEach((x) => x.classList.remove('on'));
@@ -125,12 +340,14 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
       });
     }));
 
-    // 이미지 확대 / 이동
+    bindPuzzle(art);
+    bindRecorder(art);
+
     const viewer = body.querySelector('.viewer');
     const im = viewer.querySelector('img');
     if (im) {
       let zoomed = false, dragging = false, sx = 0, sy = 0, tx = 0, ty = 0, ox = 0, oy = 0;
-      im.addEventListener('click', (e) => {
+      im.addEventListener('click', () => {
         if (dragging) return;
         zoomed = !zoomed;
         tx = ty = 0;
@@ -162,6 +379,127 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
         }));
       });
     }
+  }
+
+  // 퍼즐이 solved 로 바뀐 뒤 카드만 다시 그린다
+  function refreshPuzzle(artId, isNew) {
+    if (!currentDocent || currentDocent.art.id !== artId) return;
+    const art = currentDocent.art;
+    const wrap = body.querySelector('.puzzle-card');
+    if (!wrap) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = puzzleHtml(art);
+    wrap.replaceWith(tmp.firstElementChild);
+  }
+
+  /* ── 내 스토리북 ───────────────────────────────────── */
+  function showStorybook() {
+    const stories = progress.state.stories || [];
+    const wishes = progress.state.wishes || [];
+    open(`
+      <div class="storybook">
+        <h2>📖 내 스토리북</h2>
+        <p class="lead">이야기를 녹음하거나 메모로 남기면 도장이 하나씩 쌓여요 · 모은 도장 <b>${stories.length}</b>개</p>
+        ${stories.length ? stories.map((st) => {
+          const art = st.artId ? artworks[st.artId] : null;
+          const d = new Date(st.ts);
+          const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+          return `<div class="story-card" data-story="${st.id}">
+            <div class="story-stamp" title="스토리북 도장">📖✨</div>
+            <div class="story-main">
+              <div class="story-head"><b>${escapeHtml(st.title)}</b><span>${escapeHtml(art ? `《${art.title}》` : '')} · ${date}</span></div>
+              ${st.memo ? `<div class="story-memo">${escapeHtml(st.memo)}</div>` : ''}
+              ${st.audio ? `<audio controls src="${st.audio}"></audio>` : ''}
+            </div>
+            <button class="story-del" type="button" title="지우기">✕</button>
+          </div>`;
+        }).join('') : `<div class="empty-note">아직 모은 이야기가 없어요. 그림을 열어 🎙️ 이야기 녹음으로 첫 도장을 받아 보세요!</div>`}
+        ${wishes.length ? `<h3>🕊 빌었던 소원</h3>
+          <ul class="wish-log">${wishes.slice().reverse().slice(0, 8).map((w) => `<li>${escapeHtml(w.text)} <i>${new Date(w.ts).toLocaleDateString('ko-KR')}</i></li>`).join('')}</ul>` : ''}
+        <div class="slot">기기(localStorage)에 저장됩니다 · Google 시트(Apps Script)를 연결하면 여러 기기에서도 모아 볼 수 있어요.</div>
+      </div>
+    `);
+    body.querySelectorAll('.story-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.closest('.story-card').dataset.story;
+        progress.removeStory(id);
+        updateHud();
+        showStorybook();
+      });
+    });
+  }
+
+  /* ── 소원 분수대 ───────────────────────────────────── */
+  function fountainHtml() {
+    const avail = progress.availableGems();
+    const total = Object.values(avail).reduce((a, b) => a + b, 0);
+    const inWater = (progress.state.fountainGems || []).length;
+    const chips = Object.entries(HALL_NAMES).map(([k, h]) =>
+      `<span class="gem-chip" style="--gem:${h.color}">${h.icon} ${h.name} <b>${avail[k] || 0}</b></span>`).join('');
+    return `
+      <div class="fountain">
+        <h2>🕊 소원 분수대</h2>
+        <p class="lead">그림 퍼즐로 모은 보석을 분수대에 던지면 물속에서 반짝여요. 보석을 5개(또는 10개) 던지고 소원을 빌면 비둘기가 소원을 물고 하늘로 날아올라요!</p>
+        <div class="gem-pocket">
+          <div class="gem-pocket-head">내 주머니 보석 <b>${total}</b>개 <i>· 분수대 물속에 <b>${inWater}</b>개 반짝이는 중</i></div>
+          <div class="gem-chips">${chips}</div>
+        </div>
+        <div class="throw-row">
+          <button type="button" class="throw-btn" data-n="5" ${total < 5 ? 'disabled' : ''}>💎 보석 5개 던지기</button>
+          <button type="button" class="throw-btn" data-n="10" ${total < 10 ? 'disabled' : ''}>💎💎 보석 10개 던지기</button>
+        </div>
+        <div class="wish-box">
+          <label for="wish-input">🕊 소원 적기</label>
+          <textarea id="wish-input" rows="2" maxlength="200" placeholder="은서의 소원을 적어 주세요 (예: 우리 가족이 매일 웃으며 지내게 해 주세요)"></textarea>
+          <button type="button" class="wish-btn" ${inWater < 5 ? 'disabled' : ''}>🕊 소원 빌기</button>
+          <span class="wish-note">${inWater < 5 ? '먼저 분수대에 보석을 5개 이상 던져 주세요.' : '준비 완료! 소원을 적고 빌어 보세요.'}</span>
+        </div>
+        <div class="fountain-msg" hidden></div>
+        <div class="slot">소원은 기기에 저장되고, Google 시트(Apps Script)를 연결하면 한 시트에 차곡차곡 모입니다.</div>
+      </div>`;
+  }
+
+  function showFountain() {
+    open(fountainHtml());
+    const bind = () => {
+      body.querySelectorAll('.throw-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const n = Number(btn.dataset.n);
+          const added = progress.throwGems(n);
+          if (added.length < n) { toast(`보석이 ${n}개 필요해요 (현재 ${progress.availableGemsTotal()}개)`); return; }
+          if (actions.onFountainThrow) actions.onFountainThrow(added);
+          updateHud();
+          toast(`💎 보석 ${added.length}개를 분수대에 던졌어요!`);
+          const msg = body.querySelector('.fountain-msg');
+          if (msg) { msg.hidden = false; msg.textContent = `💎 보석 ${added.length}개가 물속에서 반짝이고 있어요! 이제 소원을 적어 빌어 보세요.`; }
+          // 위시 버튼 활성화 등을 위해 패널 갱신
+          setTimeout(() => {
+            const html = fountainHtml();
+            body.innerHTML = html;
+            bind();
+            const msg2 = body.querySelector('.fountain-msg');
+            if (msg2) { msg2.hidden = false; msg2.textContent = `💎 방금 던진 보석이 물속에서 반짝여요! 이제 소원을 적어 빌어 보세요.`; }
+          }, 500);
+        });
+      });
+      const wishBtn = body.querySelector('.wish-btn');
+      const input = body.querySelector('#wish-input');
+      if (wishBtn && input) {
+        wishBtn.addEventListener('click', () => {
+          if (wishBtn.disabled) return;
+          const text = input.value.trim();
+          if (!text) { toast('소원을 적어 주세요!'); input.focus(); return; }
+          const inWater = (progress.state.fountainGems || []).length;
+          let w = null;
+          if (actions.onWishMade) w = actions.onWishMade(text, inWater);
+          // 확인 문구를 잠깐 보여 주고 닫아 3D 비둘기 비행을 보여 준다
+          const msg = body.querySelector('.fountain-msg');
+          if (msg) { msg.hidden = false; msg.textContent = '🕊 소원을 빌었어요! 비둘기가 소원을 물고 날아올라요!'; }
+          setTimeout(() => { close(); }, 350);
+        });
+      }
+    };
+    bind();
   }
 
   function showCourses() {
@@ -219,26 +557,21 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
         <h2>이용 안내</h2>
         <p style="margin-top:14px"><b style="color:var(--gold)">둘러보기 · 데스크톱</b></p>
         <ul class="help-list">
-          <li><b>시선 고정</b><span>화면을 한 번 클릭하면 마우스를 누르지 않고 움직이기만 해도 둘러보입니다. ESC 로 해제.</span></li>
+          <li><b>시선 고정</b><span>화면을 한 번 클릭하면 마우스를 누르지 않고 움직이기만 해도 둘러봅니다. ESC 로 해제.</span></li>
           <li><b>드래그</b><span>클릭해서 끌어도 둘러보기 (시선 고정 없이 쓰는 방식)</span></li>
           <li><b>확대</b><span>마우스 휠을 굴려 그림을 당겨 보기 · R 키나 더블클릭으로 초기화</span></li>
-          <li><b>조준점</b><span>시선 고정 중 중앙 점이 작품·벤치·키오스크를 가리키면 금색으로 바뀝니다. 그때 클릭하세요.</span></li>
-        </ul>
-        <p><b style="color:var(--gold)">이동 · 모바일</b></p>
-        <ul class="help-list">
           <li><b>이동</b><span>W A S D 또는 방향키, Shift 로 빨리 걷기</span></li>
-          <li><b>조이스틱</b><span>화면 왼쪽 절반 아무 곳이나 누르면 그 자리에 조이스틱이 생깁니다. 끝까지 밀면 달리기.</span></li>
-          <li><b>시선</b><span>오른쪽 절반을 드래그해 둘러보기 · 두 손가락을 벌리면 확대</span></li>
         </ul>
-        <p><b style="color:var(--gold)">공간</b></p>
+        <p><b style="color:var(--gold)">방탈출 · 보석 · 별빛 친구</b></p>
         <ul class="help-list">
-          <li><b>바로 이동</b><span>오른쪽 위 평면도에서 방을 누르면 부드럽게 걸어갑니다</span></li>
-          <li><b>작품</b><span>작품을 누르면 다가가서 도슨트가 열립니다 (은서용 질문 / 어른용 해설)</span></li>
-          <li><b>읽어주기</b><span>도슨트의 🔊 읽어주기를 누르면 해설을 한국어 음성으로 들려줍니다 · 다시 누르면 멈춤</span></li>
-          <li><b>벤치</b><span>벤치를 누르면 앉아서 방을 조망합니다</span></li>
-          <li><b>불러오기</b><span>그림은 들어간 방의 것만 그때그때 불러옵니다</span></li>
+          <li><b>관찰 퍼즐</b><span>그림을 누르면 도슨트가 열려요. 🔍 관찰 퍼즐을 맞히면 해당 관의 💎 보석을 1개 받아요.</span></li>
+          <li><b>비밀 문</b><span>앞방 그림 5개의 퍼즐을 모두 풀면 정면의 컨셉 비밀 문(5관은 가벽 유리문)이 열려 뒤쪽 방으로 걸어 들어가요. 🖼 자유 관람 모드에서는 문을 누르면 바로 열려요.</span></li>
+          <li><b>소원 분수대</b><span>모은 보석 5개(또는 10개)를 정원 분수대에 던지면 물속에서 반짝이고, 소원을 빌면 비둘기가 날아올라요.</span></li>
+          <li><b>이야기 녹음</b><span>도슨트의 🎙️ 이야기 녹음으로 제목·메모·목소리를 남기면 📖 스토리북 도장을 받아요. 📖 스토리북 버튼에서 모아 볼 수 있어요.</span></li>
+          <li><b>움직이는 그림</b><span>living/작품ID.mp4 가 있는 그림은 벽면 액자에서 움직여요. 도슨트 화면은 언제나 원본 정지 명화예요.</span></li>
+          <li><b>별빛 친구</b><span>화면 오른쪽 위에서 날개를 팔랑이며 따라와요. 방에 들어가거나 그림 근처를 지나가면 호기심 질문을 던져요. ✨ 버튼으로 켜고 끌 수 있어요.</span></li>
         </ul>
-        <div class="slot">외부 배포 전 프로토타입입니다 · 좌표는 data/museum-layout.json, 작품은 data/artworks.json 에서 바꿉니다.</div>
+        <div class="slot">1차 10실(5관 × 2실, 50점) · 이어서 X-3, X-4 로 계속 확장합니다.</div>
       </div>
     `);
   }
@@ -261,7 +594,10 @@ export function createUI({ layout, artworks, goToArt, goToZone }) {
     setTimeout(() => { loadingEl.style.display = 'none'; }, 700);
   }
 
-  return { showDocent, showCourses, showPortal, showHelp, showBanner, toast, showSitCard, hideSitCard, setLoading, hideLoading, close };
+  return {
+    showDocent, showCourses, showPortal, showHelp, showBanner, toast, showSitCard, hideSitCard,
+    setLoading, hideLoading, close, updateHud, setMode, refreshPuzzle, showStorybook, showFountain
+  };
 }
 
 function escapeHtml(s) {
@@ -269,15 +605,13 @@ function escapeHtml(s) {
 }
 function escapeAttr(s) { return escapeHtml(s); }
 
-// 도슨트·코스·도움말·앉기 카드가 열리면 3D 시선 고정은 풀어 준다 (커서가 돌아온다)
 function releasePointerLock() {
   if (document.pointerLockElement) {
     try { document.exitPointerLock(); } catch (e) { /* noop */ }
   }
 }
 
-/* ── 읽어주기 (브라우저 음성, MP3 없이 끊김 없이) ──────────── */
-// 긴 발화를 한 번에 보내면 브라우저가 중간에 끊는 경우가 있어 문장 단위로 이어 읽는다.
+/* ── 읽어주기 (브라우저 음성) ──────────────────────────── */
 function createSpeech() {
   const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
     && typeof window.SpeechSynthesisUtterance === 'function';
@@ -293,7 +627,6 @@ function createSpeech() {
     btn.setAttribute('aria-pressed', String(on));
     btn.classList.toggle('on', on);
   }
-
   function pickVoice() {
     let voices = [];
     try { voices = window.speechSynthesis.getVoices() || []; } catch (e) { voices = []; }
@@ -301,61 +634,44 @@ function createSpeech() {
       || voices.find((v) => /korean|한국/i.test(v.name || ''))
       || null;
   }
-
   function stop() {
     const wasOn = on;
-    on = false;
-    chunks = [];
-    idx = 0;
-    token++;
+    on = false; chunks = []; idx = 0; token++;
     if (supported) { try { window.speechSynthesis.cancel(); } catch (e) { /* noop */ } }
     if (wasOn) label();
   }
-
   function next(myToken) {
     if (!on || myToken !== token || idx >= chunks.length) { stop(); return; }
     const u = new window.SpeechSynthesisUtterance(chunks[idx++]);
-    u.lang = 'ko-KR';
-    u.rate = 1;
-    u.pitch = 1;
+    u.lang = 'ko-KR'; u.rate = 1; u.pitch = 1;
     const v = pickVoice();
     if (v) u.voice = v;
     u.onend = () => { if (on && myToken === token) next(myToken); };
     u.onerror = () => { if (on && myToken === token) next(myToken); };
     try { window.speechSynthesis.speak(u); } catch (e) { stop(); }
   }
-
   function speak(text) {
     if (!supported) return false;
     stop();
     chunks = splitSentences(text);
     if (!chunks.length) return false;
-    on = true;
-    idx = 0;
+    on = true; idx = 0;
     const myToken = token;
     label();
     next(myToken);
     return true;
   }
-
-  // iOS·크롬에서 음성 목록이 늦게 도착하는 경우가 있어 미리 한 번 불러 둔다
   if (supported) {
     try { window.speechSynthesis.getVoices(); } catch (e) { /* noop */ }
     window.speechSynthesis.onvoiceschanged = () => { try { window.speechSynthesis.getVoices(); } catch (e) { /* noop */ } };
   }
-  // 탭을 떠나면 소리를 남기지 않는다
   window.addEventListener('pagehide', () => stop());
-
   return {
-    get on() { return on; },
-    bind(el) { btn = el; label(); },
-    speak,
-    stop,
-    get supported() { return supported; },
+    get on() { return on; }, bind(el) { btn = el; label(); }, speak, stop,
+    get supported() { return supported; }
   };
 }
 
-// 작품 → 읽을 문장 (제목·작가 → 해설 → 관찰 질문·단서 순서로 자연스럽게)
 function docentText(art, zoneName) {
   const parts = [];
   if (art.title) parts.push(`${art.title}.`);
@@ -385,7 +701,6 @@ function splitSentences(text) {
   }
   const tail = buf.trim();
   if (tail.length > 1) out.push(tail);
-  // 너무 짧은 조각은 앞 문장에 붙인다 ("1503–1519년경" 같은 숫자는 . 이 없어 문제 없음)
   const merged = [];
   for (const s of out) {
     if (s.length < 4 && merged.length) merged[merged.length - 1] += ' ' + s;

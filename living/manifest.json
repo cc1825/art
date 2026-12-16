@@ -1,0 +1,4 @@
+{
+  "_note": "living/ 폴더에 있는 움직이는 그림 mp4 목록. living/{작품ID}.mp4 를 추가하면 files 배열에 작품ID 를 함께 적는다.",
+  "files": []
+}

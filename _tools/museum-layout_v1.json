@@ -1,0 +1,683 @@
+{
+  "meta": {
+    "title": "메타버스 미술관 · 3D 프로토타입",
+    "version": "0.4.0",
+    "unit": "meter",
+    "howTo": "slots[] 의 angleDeg(로툰다 중심에서 뻗는 방사각)와 distance 로 방이 월드에 도킹된다. 방 내부는 방 중심 (0,0,0) 로컬 좌표계이고, 로컬 +z 가 로툰다(출입문) 쪽이다. 벽은 Wall-1(정면·출입문 반대) / Wall-2(오른쪽) / Wall-3(왼쪽) / Wall-4(출입문 벽) 이며, artworks 의 u 는 벽을 따라 0~1, v 는 바닥에서 0~1 비율이다. 부팅 때 geometry.js 의 prepareLayout() 이 작품 배치를 보고 depth/width/distance 를 다시 계산해 방이 로툰다 반대쪽(바깥)으로 자동으로 길어진다(입구 거리 entranceDist 는 고정).",
+    "axisNote": "로컬 (x, y, z) → 슬롯 프레임 (x, y, z - distance) → 월드 (angleDeg 회전).",
+    "layoutRules": {
+      "autoGrow": true,
+      "minWallGap": 0.9,
+      "maxDepth": 60,
+      "maxWidth": 48,
+      "note": "방사형 자동 확장: 방 안 작품 수가 늘어 벽 간격(minWallGap)이 좁아지면 그 방이 로툰다 반대쪽(바깥)으로 길어집니다. 입구(+z)는 고정입니다."
+    }
+  },
+  "player": {
+    "start": [
+      0,
+      1.65,
+      5.2
+    ],
+    "yawDeg": 0,
+    "eyeHeight": 1.65,
+    "seatedEyeHeight": 1.14
+  },
+  "rotunda": {
+    "id": "rotunda",
+    "name": "중앙 로툰다",
+    "radius": 9.0,
+    "wallHeight": 8.4,
+    "openingWidth": 5.0,
+    "openingHeight": 5.0,
+    "palette": {
+      "floor": "#cfc6b4",
+      "floorInlay": "#ad9b7e",
+      "wall": "#e3dac9",
+      "trim": "#b9a887",
+      "dome": "#eae3d5"
+    },
+    "kiosk": {
+      "pos": [
+        -6.2,
+        0,
+        0.2
+      ],
+      "rotYDeg": 90,
+      "title": "관람 코스 안내",
+      "courses": [
+        {
+          "id": "course-kid",
+          "icon": "🌿",
+          "title": "은서랑 15분 산책",
+          "subtitle": "3점만 보고, 벤치에서 쉬고, 정원에서 마무리",
+          "minutes": 15,
+          "stops": [
+            {
+              "zone": "dialogue",
+              "art": "primavera",
+              "note": "봄 속 꽃 다섯 송이 찾기"
+            },
+            {
+              "zone": "pavilion",
+              "art": "sunflowers",
+              "note": "해바라기 표정 놀이"
+            },
+            {
+              "zone": "garden",
+              "art": "thinker",
+              "note": "생각하는 사람 자세로 30초"
+            }
+          ]
+        },
+        {
+          "id": "course-light",
+          "icon": "💡",
+          "title": "빛과 색의 탐험",
+          "subtitle": "핀 조명 아래 무대의 별에서 시작해 추상까지",
+          "minutes": 35,
+          "stops": [
+            {
+              "zone": "velvet",
+              "art": "star",
+              "note": "무대의 빛만 남긴 그림"
+            },
+            {
+              "zone": "velvet",
+              "art": "galette",
+              "note": "나뭇잎 사이 얼룩빛"
+            },
+            {
+              "zone": "media",
+              "art": "composition7",
+              "note": "색이 소리가 되는 방"
+            },
+            {
+              "zone": "pavilion",
+              "art": "water-lilies",
+              "note": "빛만 남긴 수련"
+            }
+          ]
+        },
+        {
+          "id": "course-world",
+          "icon": "🌏",
+          "title": "세계 문화권 여행",
+          "subtitle": "동아시아 수묵에서 유럽 회화, 그리고 뉴욕까지",
+          "minutes": 50,
+          "stops": [
+            {
+              "zone": "scroll",
+              "art": "zhao-yuan",
+              "note": "여백이 안개가 되는 산수"
+            },
+            {
+              "zone": "scroll",
+              "art": "great-wave",
+              "note": "파도와 후지산의 원근"
+            },
+            {
+              "zone": "dialogue",
+              "art": "school-of-athens",
+              "note": "한 장에 담은 철학의 지도"
+            },
+            {
+              "zone": "media",
+              "art": "broadway",
+              "note": "도시의 리듬을 그린 격자"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "slots": [
+    {
+      "id": "dialogue",
+      "index": "①",
+      "name": "마주 보는 대화의 방",
+      "shortName": "대화의 방",
+      "model": "우피치 모델",
+      "concept": "르네상스 연회색 벽. 서로 마주 보는 두 벽에 비교 작품을 걸고, 가운데 원목 벤치에 앉아 두 그림이 주고받는 이야기를 듣는다.",
+      "angleDeg": -90,
+      "distance": 24,
+      "color": "#c9bfa8",
+      "room": {
+        "preset": "uffizi",
+        "width": 16,
+        "depth": 12,
+        "height": 6.4,
+        "palette": {
+          "wall": "#cfc8ba",
+          "wall2": "#c4bcac",
+          "floor": "#a9764f",
+          "floor2": "#8f5f3d",
+          "trim": "#b9a887",
+          "ceiling": "#e6dfd1"
+        },
+        "benches": [
+          {
+            "pos": [
+              0,
+              0.4
+            ],
+            "rotYDeg": 180,
+            "len": 3.4,
+            "label": "대화 벤치",
+            "view": "마주 보는 두 벽의 그림"
+          }
+        ],
+        "artworks": [
+          {
+            "art": "mona-lisa",
+            "wall": "Wall-1",
+            "u": 0.5,
+            "v": 0.46,
+            "height": 2.7,
+            "style": "gold"
+          },
+          {
+            "art": "school-of-athens",
+            "wall": "Wall-1",
+            "u": 0.19,
+            "v": 0.5,
+            "height": 2.1,
+            "style": "gold"
+          },
+          {
+            "art": "primavera",
+            "wall": "Wall-2",
+            "u": 0.5,
+            "v": 0.5,
+            "height": 2.4,
+            "style": "gold"
+          },
+          {
+            "art": "birth-of-venus",
+            "wall": "Wall-3",
+            "u": 0.5,
+            "v": 0.5,
+            "height": 2.4,
+            "style": "gold"
+          }
+        ]
+      }
+    },
+    {
+      "id": "velvet",
+      "index": "②",
+      "name": "어두운 벨벳과 빛의 방",
+      "shortName": "벨벳의 방",
+      "model": "오르세 모델",
+      "concept": "짙은 슬레이트 그레이 벽과 원목 마루. 작품 위에만 핀 스포트라이트가 떨어지고, 한쪽 창가 벤치에 앉으면 그림과 바깥 풍경이 겹쳐 보인다.",
+      "angleDeg": -30,
+      "distance": 24,
+      "color": "#4d5259",
+      "room": {
+        "preset": "orsay",
+        "width": 18,
+        "depth": 14,
+        "height": 6.0,
+        "palette": {
+          "wall": "#4d5259",
+          "wall2": "#42474d",
+          "floor": "#4a3524",
+          "floor2": "#3a291c",
+          "trim": "#2b2e33",
+          "ceiling": "#3c4046"
+        },
+        "window": {
+          "wall": "Wall-2",
+          "u": 0.83,
+          "v": 0.52,
+          "w": 3.6,
+          "h": 2.6,
+          "kind": "landscape"
+        },
+        "benches": [
+          {
+            "pos": [
+              5.4,
+              -4.2
+            ],
+            "rotYDeg": -90,
+            "len": 2.8,
+            "label": "창가 벤치",
+            "view": "창밖 풍경과 어두운 방"
+          },
+          {
+            "pos": [
+              0,
+              0.5
+            ],
+            "rotYDeg": 180,
+            "len": 3.6,
+            "label": "가운데 벤치",
+            "view": "핀 조명 아래 작품"
+          }
+        ],
+        "artworks": [
+          {
+            "art": "luncheon",
+            "wall": "Wall-1",
+            "u": 0.5,
+            "v": 0.46,
+            "height": 2.7,
+            "style": "dark"
+          },
+          {
+            "art": "star",
+            "wall": "Wall-2",
+            "u": 0.34,
+            "v": 0.52,
+            "height": 2.4,
+            "style": "dark"
+          },
+          {
+            "art": "galette",
+            "wall": "Wall-3",
+            "u": 0.5,
+            "v": 0.5,
+            "height": 2.5,
+            "style": "dark"
+          }
+        ]
+      }
+    },
+    {
+      "id": "scroll",
+      "index": "③",
+      "name": "두루마리와 족자의 저조도 방",
+      "shortName": "족자의 방",
+      "model": "The Met 록펠러 윙 모델",
+      "concept": "한지·모래 톤 벽에 은은한 저조도. 족자는 낮은 대좌 위에, 두루마리는 긴 탁자에 펼쳐 두고 눈높이를 낮춰 걷는다.",
+      "angleDeg": 30,
+      "distance": 24,
+      "color": "#c9b795",
+      "room": {
+        "preset": "met",
+        "width": 20,
+        "depth": 12,
+        "height": 5.2,
+        "palette": {
+          "wall": "#d6c4a3",
+          "wall2": "#cbb895",
+          "floor": "#8a7355",
+          "trim": "#a68f68",
+          "ceiling": "#cdbb9a"
+        },
+        "lowLight": true,
+        "platform": {
+          "wall": "Wall-1",
+          "depth": 1.4,
+          "height": 0.18
+        },
+        "tables": [
+          {
+            "pos": [
+              0,
+              -0.4
+            ],
+            "size": [
+              3.4,
+              1.6
+            ],
+            "height": 0.78,
+            "art": "luji"
+          }
+        ],
+        "benches": [
+          {
+            "pos": [
+              0,
+              3.0
+            ],
+            "rotYDeg": 180,
+            "len": 3.0,
+            "label": "낮은 목재 벤치",
+            "view": "탁자 위 두루마리"
+          }
+        ],
+        "artworks": [
+          {
+            "art": "zhao-yuan",
+            "wall": "Wall-1",
+            "u": 0.36,
+            "v": 0.56,
+            "height": 3.0,
+            "style": "scroll"
+          },
+          {
+            "art": "yan-clouds",
+            "wall": "Wall-1",
+            "u": 0.66,
+            "v": 0.56,
+            "height": 2.8,
+            "style": "scroll"
+          },
+          {
+            "art": "crows",
+            "wall": "Wall-2",
+            "u": 0.5,
+            "v": 0.56,
+            "height": 2.6,
+            "style": "scroll"
+          },
+          {
+            "art": "great-wave",
+            "wall": "Wall-3",
+            "u": 0.5,
+            "v": 0.5,
+            "height": 1.7,
+            "style": "thin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "media",
+      "index": "④",
+      "name": "다매체 이야기 속으로의 방",
+      "shortName": "다매체의 방",
+      "model": "MoMA 모델",
+      "concept": "오프화이트 벽에 회화와 조각·오브제를 함께. 작품을 클릭하면 세부 확대와 이야기 질문이 강조되어 뜬다.",
+      "angleDeg": 210,
+      "distance": 24,
+      "color": "#dedcd6",
+      "room": {
+        "preset": "moma",
+        "width": 16,
+        "depth": 15,
+        "height": 7.4,
+        "palette": {
+          "wall": "#ececeb",
+          "wall2": "#e4e4e2",
+          "floor": "#b7b5b1",
+          "trim": "#dadad7",
+          "ceiling": "#f4f4f3"
+        },
+        "plinths": [
+          {
+            "pos": [
+              -3.6,
+              0.8
+            ],
+            "type": "knot"
+          },
+          {
+            "pos": [
+              3.6,
+              0.8
+            ],
+            "type": "ring"
+          }
+        ],
+        "benches": [
+          {
+            "pos": [
+              0,
+              3.4
+            ],
+            "rotYDeg": 180,
+            "len": 3.2,
+            "label": "가운데 벤치",
+            "view": "회화와 조각이 함께 있는 방"
+          }
+        ],
+        "artworks": [
+          {
+            "art": "dance",
+            "wall": "Wall-1",
+            "u": 0.5,
+            "v": 0.44,
+            "height": 2.9,
+            "style": "thin"
+          },
+          {
+            "art": "broadway",
+            "wall": "Wall-2",
+            "u": 0.5,
+            "v": 0.5,
+            "height": 2.3,
+            "style": "thin"
+          },
+          {
+            "art": "composition7",
+            "wall": "Wall-3",
+            "u": 0.5,
+            "v": 0.5,
+            "height": 2.6,
+            "style": "thin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pavilion",
+      "index": "⑤",
+      "name": "유리 온실 특별전 파빌리온",
+      "shortName": "온실 파빌리온",
+      "model": "천창 파빌리온",
+      "concept": "유리 천장과 흰 철골 프레임. 천창에서 자연광이 쏟아지고, 꽃·둔황 같은 특별전을 통째로 갈아 끼울 수 있는 공간.",
+      "angleDeg": 150,
+      "distance": 24,
+      "color": "#a9c7b4",
+      "room": {
+        "preset": "pavilion",
+        "width": 18,
+        "depth": 14,
+        "height": 7.2,
+        "palette": {
+          "wall": "#dfe7e2",
+          "wall2": "#d7e0da",
+          "floor": "#cfccc4",
+          "trim": "#eef1ef",
+          "ceiling": "#f6f8f7"
+        },
+        "glass": true,
+        "partitions": [
+          {
+            "pos": [
+              0,
+              -4.4
+            ],
+            "rotYDeg": 0,
+            "len": 8.6
+          },
+          {
+            "pos": [
+              -6.0,
+              0.6
+            ],
+            "rotYDeg": 90,
+            "len": 6.5
+          }
+        ],
+        "flowerBeds": [
+          {
+            "pos": [
+              -4.2,
+              2.4
+            ],
+            "size": [
+              3.0,
+              1.8
+            ]
+          },
+          {
+            "pos": [
+              4.4,
+              2.4
+            ],
+            "size": [
+              3.0,
+              1.8
+            ]
+          }
+        ],
+        "benches": [
+          {
+            "pos": [
+              0,
+              2.0
+            ],
+            "rotYDeg": 180,
+            "len": 3.4,
+            "label": "온실 벤치",
+            "view": "천창 빛과 꽃 특별전"
+          }
+        ],
+        "exhibition": {
+          "title": "특별전 ① 花花世界 · 꽃의 명화들",
+          "note": "특별전 교체 슬롯 · 다음 전시는 둔황 막고굴"
+        },
+        "artworks": [
+          {
+            "art": "poppies",
+            "wall": "Wall-1",
+            "u": 0.3,
+            "v": 0.3,
+            "height": 2.0,
+            "style": "white"
+          },
+          {
+            "art": "water-lilies",
+            "wall": "Wall-1",
+            "u": 0.7,
+            "v": 0.3,
+            "height": 2.2,
+            "style": "white"
+          },
+          {
+            "art": "irises",
+            "wall": "Wall-3",
+            "u": 0.5,
+            "v": 0.3,
+            "height": 2.2,
+            "style": "white"
+          }
+        ]
+      }
+    },
+    {
+      "id": "garden",
+      "index": "🌳",
+      "name": "야외 조각 정원",
+      "shortName": "조각 정원",
+      "model": "Sculpture & Rest Garden",
+      "outdoor": true,
+      "concept": "로툰다 남쪽 문에서 돌길로 이어지는 야외 정원. 잔디와 돌길, 나무와 꽃, 야외 조각과 원목 벤치. 양옆 ③·⑤ 방과 겹치지 않도록 로툰다에서 38m 바깥에 독립 배치했습니다.",
+      "angleDeg": 90,
+      "distance": 38,
+      "color": "#7d9c5b",
+      "room": {
+        "preset": "garden",
+        "width": 32,
+        "depth": 28,
+        "height": 0,
+        "palette": {
+          "grass": "#6f8f4e",
+          "grass2": "#5d7d42",
+          "gravel": "#cfc2a4",
+          "hedge": "#4e6b3a",
+          "stone": "#bdb6a6",
+          "bark": "#6b5237",
+          "leaf": "#5f8446",
+          "leafLight": "#7ba05b"
+        },
+        "trees": [
+          [
+            -11,
+            8
+          ],
+          [
+            11,
+            9
+          ],
+          [
+            -13,
+            -2
+          ],
+          [
+            12,
+            -4
+          ],
+          [
+            -7,
+            -11
+          ],
+          [
+            8,
+            -12
+          ],
+          [
+            14,
+            2
+          ]
+        ],
+        "benches": [
+          {
+            "pos": [
+              -4.4,
+              5.0
+            ],
+            "rotYDeg": 200,
+            "len": 3.0,
+            "label": "분수 벤치",
+            "view": "분수와 잔디"
+          },
+          {
+            "pos": [
+              4.4,
+              5.0
+            ],
+            "rotYDeg": 160,
+            "len": 3.0,
+            "label": "장미 벤치",
+            "view": "조각 산책로"
+          },
+          {
+            "pos": [
+              -9.0,
+              -9.2
+            ],
+            "rotYDeg": 5,
+            "len": 2.8,
+            "label": "생각하는 사람 앞 벤치",
+            "view": "야외 조각"
+          }
+        ],
+        "sculptures": [
+          {
+            "art": "thinker",
+            "pos": [
+              -8.6,
+              -6.6
+            ],
+            "rotYDeg": 140,
+            "height": 2.1
+          },
+          {
+            "art": "wind-ring",
+            "pos": [
+              8.2,
+              -6.4
+            ],
+            "rotYDeg": 60,
+            "height": 2.6
+          }
+        ],
+        "portal": {
+          "pos": [
+            -11.5,
+            10.0
+          ],
+          "rotYDeg": 35,
+          "title": "🎨 은서 개인전",
+          "tagline": "La Galerie de Candy",
+          "note": "은서의 그림과 이야기 작품을 거는 개인전관 자리입니다. 지금은 연결 대기 중이에요."
+        }
+      }
+    }
+  ]
+}
