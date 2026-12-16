@@ -564,7 +564,7 @@ async def speech_check(b):
         const ss = window.speechSynthesis;
         ss.speak = (u) => { window.__speech.said.push(u.text);
             // 실제 브라우저의 onend 를 흉내 내 문장 이어 읽기가 동작하게 한다
-            setTimeout(() => { try { if (u.onend) u.onend(); } catch (e) {} }, 120); };
+            setTimeout(() => { try { if (u.onend) u.onend(); } catch (e) {} }, 700); };
         ss.cancel = () => { window.__speech.cancelled++; };
     }""")
     check("speechSynthesis 지원", await pg.evaluate("() => 'speechSynthesis' in window"))

@@ -4,9 +4,11 @@
 설계 문서 대신 실제로 걸어 들어가 볼 수 있게 만들었고, 나중에 작품과 방을 바꿔 끼울 수 있도록
 **공간 좌표 JSON**과 **작품 데이터 JSON**을 분리했습니다.
 
-**라이브**: https://cc1825.github.io/museum/ — GitHub Pages가 이 저장소 루트를 그대로 서빙합니다.
-(저장소 이름이 `art` → `museum` 으로 바뀌었습니다. 이전 주소 `https://cc1825.github.io/art/` 는 GitHub이 새 이름으로 리다이렉트합니다.
- 로컬 git remote 도 `https://github.com/cc1825/museum.git` 으로 맞춰 두었습니다.)
+**라이브**: https://cc1825.github.io/art/ — GitHub Pages가 이 저장소 루트를 그대로 서빙합니다.
+(2026-12-16 이름을 `museum` 으로 바꾸기로 했지만, 확인 시점에 GitHub에는 아직 `art` 로 남아 있었습니다(`cc1825/museum` 404).
+ 이름이 바뀌면 같은 커밋이 `https://cc1825.github.io/museum/` 로 서빙되고 이전 주소는 새 주소로 리다이렉트됩니다.
+ 그때 `git remote set-url origin https://github.com/cc1825/museum.git` 한 줄이면 remote 도 맞춰집니다.
+ 이름 변경 전에는 `art` 주소로 푸시해도 새 이름으로 그대로 들어갑니다.)
 같은 루트의 `img/` 에 명화 190점 아카이브가 있고, 사이트는 그 이미지를 상대 경로(`img/023.jpg`)로 읽습니다.
 원본 개발 사본은 워크스페이스 `work/art-metaverse/` 에 있습니다.
 
