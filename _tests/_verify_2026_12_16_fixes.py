@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright
 
 LP = "/workspace/work/_pwlibs/libs/usr/lib/x86_64-linux-gnu:/workspace/work/_pwlibs/libs/lib/x86_64-linux-gnu"
 ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-BASE = "http://127.0.0.1:8781/index.html"
+BASE = os.environ.get("BASE", "http://127.0.0.1:8781/index.html")
 SHOTS = "/workspace/downloads"
 RESULTS = []
 
