@@ -57,7 +57,6 @@ function doPost(e) {
           link = '(업로드 실패: ' + err.message + ')';
         }
       }
-      const sh = getSheet_(SHEET_STORIES, ['시각', '작품ID', '제목', '메모', '도장', '녹음 있음', '녹음 파일 링크', 'id']);
       sh.appendRow([data.ts ? new Date(data.ts) : now, data.artId || '', data.title || '', data.memo || '', data.stamp ? '📖' : '', data.hasAudio ? 'Y' : 'N', link, data.id || '']);
     } else {
       return json_({ ok: false, error: 'unknown type' });

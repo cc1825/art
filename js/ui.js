@@ -158,9 +158,14 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
     });
   }
 
+  function storyCountFor(artId) {
+    return (progress.state.stories || []).filter((st) => st.artId === artId).length;
+  }
+
   function recorderHtml(art) {
+    const n = storyCountFor(art.id);
     return `<div class="recorder" hidden data-recorder="${art.id}">
-      <div class="rec-head"><b>🎙️ 이야기 녹음</b><span>녹음하거나 메모를 남기면 <b>📖 스토리북 도장</b>을 받아요</span></div>
+      <div class="rec-head"><b>🎙️ 이야기 녹음</b><span>녹음하거나 메모를 남기면 <b>📖 스토리북 도장</b>을 받아요 · 여러 이야기를 계속 남길 수 있어요</span><span class="rec-count">이 작품에 저장한 이야기 <b>${n}</b>개</span></div>
       <label class="rec-row"><span>이야기 제목</span><input class="rec-title" type="text" maxlength="80" placeholder="예: 모나리자가 웃는 비밀" value="${escapeAttr(art.title)} 이야기"></label>
       <label class="rec-row"><span>메모 (선택)</span><textarea class="rec-memo" rows="2" maxlength="400" placeholder="은서가 지어낸 이야기를 적어 두세요"></textarea></label>
       <div class="rec-controls">
@@ -238,18 +243,41 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
     });
 
     btnSave.addEventListener('click', () => {
-      const title = box.querySelector('.rec-title').value.trim();
-      const memo = box.querySelector('.rec-memo').value.trim();
+      const titleEl = box.querySelector('.rec-title');
+      const memoEl = box.querySelector('.rec-memo');
+      const title = titleEl.value.trim();
+      const memo = memoEl.value.trim();
       if (!title && !memo && !recordedAudio) {
         statusEl.textContent = '제목이나 메모, 또는 녹음을 남겨 주세요!';
         return;
+      }
+      // 녹음 중이면 저장 시점에 멈춘다
+      if (recording) {
+        recording = false;
+        clearInterval(timerInt);
+        try { mediaRecorder.stop(); } catch (e) { /* noop */ }
+        btnStart.disabled = false; btnStop.disabled = true; btnStart.classList.remove('recording');
+        recorder = null;
       }
       const st = progress.addStory({ artId: art.id, title: title || `${art.title} 이야기`, memo, audio: recordedAudio });
       if (actions.onStorySaved) actions.onStorySaved(st);
       updateHud();
       box.classList.add('saved');
-      statusEl.textContent = '📖 스토리북 도장 획득! 내 스토리북에서 언제든 다시 들어볼 수 있어요.';
-      btnSave.disabled = true;
+      // 여러 개의 이야기를 계속 저장할 수 있도록: 저장 버튼은 그대로 살려 두고 폼만 비운다.
+      const cnt = storyCountFor(art.id);
+      const cntEl = box.querySelector('.rec-count b');
+      if (cntEl) cntEl.textContent = String(cnt);
+      const recBtnEl = body.querySelector('.rec-toggle');
+      if (recBtnEl) recBtnEl.textContent = `🎙️ 이야기 녹음 (${cnt})`;
+      titleEl.value = '';
+      memoEl.value = '';
+      recordedAudio = null;
+      audioEl.hidden = true;
+      audioEl.removeAttribute('src');
+      audioEl.load?.();
+      timerEl.textContent = '0:00';
+      btnSave.disabled = false;
+      statusEl.textContent = `📖 스토리북 도장 획득! (이 작품에 저장한 이야기 ${cnt}개) 또 다른 이야기를 이어서 녹음하거나 적어 저장할 수 있어요.`;
       toast('📖 스토리북 도장 획득!');
     });
   }
@@ -266,7 +294,6 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
         <button class="panel-toggle" type="button" aria-expanded="true">그림만 ⟩</button>
         <div class="viewer" tabindex="0">
           ${img}
-          <div class="viewer-note">원본 명화 · 도슨트 화면은 언제나 정지 원본</div>
         </div>
         <aside class="info">
           <div class="info-head">
@@ -275,7 +302,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
             <div class="sub">${escapeHtml(art.titleEn || '')}</div>
             <div class="info-actions">
               <button class="speak-btn" type="button" aria-pressed="false">🔊 읽어주기</button>
-              <button class="rec-toggle" type="button" aria-pressed="false">🎙️ 이야기 녹음</button>
+              <button class="rec-toggle" type="button" aria-pressed="false">🎙️ 이야기 녹음${storyCountFor(art.id) ? ` (${storyCountFor(art.id)})` : ''}</button>
             </div>
             <div class="meta">
               <span>${escapeHtml(art.artist || '')}</span>
@@ -565,7 +592,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
         <p><b style="color:var(--gold)">방탈출 · 보석 · 별빛 친구</b></p>
         <ul class="help-list">
           <li><b>관찰 퍼즐</b><span>그림을 누르면 도슨트가 열려요. 🔍 관찰 퍼즐을 맞히면 해당 관의 💎 보석을 1개 받아요.</span></li>
-          <li><b>비밀 문</b><span>앞방 그림 5개의 퍼즐을 모두 풀면 정면의 컨셉 비밀 문(5관은 가벽 유리문)이 열려 뒤쪽 방으로 걸어 들어가요. 🖼 자유 관람 모드에서는 문을 누르면 바로 열려요.</span></li>
+          <li><b>비밀 문</b><span>앞방 그림 5개의 퍼즐을 모두 풀면 정면 한쪽 옆의 컨셉 비밀 문이 열려 뒤쪽 방으로 걸어 들어가요. 5관 꽃 온실은 가운데 가벽 양옆의 유리문 두 곳이 열려요. 🖼 자유 관람 모드에서는 문을 누르면 바로 열려요.</span></li>
           <li><b>소원 분수대</b><span>모은 보석 5개(또는 10개)를 정원 분수대에 던지면 물속에서 반짝이고, 소원을 빌면 비둘기가 날아올라요.</span></li>
           <li><b>이야기 녹음</b><span>도슨트의 🎙️ 이야기 녹음으로 제목·메모·목소리를 남기면 📖 스토리북 도장을 받아요. 📖 스토리북 버튼에서 모아 볼 수 있어요.</span></li>
           <li><b>움직이는 그림</b><span>living/작품ID.mp4 가 있는 그림은 벽면 액자에서 움직여요. 도슨트 화면은 언제나 원본 정지 명화예요.</span></li>
@@ -623,7 +650,7 @@ function createSpeech() {
 
   function label() {
     if (!btn) return;
-    btn.textContent = on ? '⏹ 멈추기' : '🔊 읽어주기';
+    btn.textContent = on ? '⏹ 중단' : '🔊 읽어주기';
     btn.setAttribute('aria-pressed', String(on));
     btn.classList.toggle('on', on);
   }

@@ -54,11 +54,12 @@ function stainedGlassTex(seed) {
 
 export function buildSecretDoor(slot, opts = {}) {
   const type = slot.room.doorType || 'stone-arch';
-  const pz = opts.pz || 0;
-  const W = SECRET_DOOR_W, H = SECRET_DOOR_H;
+  const pz = opts.pz ?? 0;
+  const W = opts.width || SECRET_DOOR_W, H = opts.height || SECRET_DOOR_H;
+  const dx = opts.x || 0;
   const g = new THREE.Group();
   g.name = `secret-door-${slot.id}`;
-  g.position.set(0, 0, pz);
+  g.position.set(dx, 0, pz);
 
   const gemColor = slot.gemColor || '#3d6fe6';
   const gold = std({ color: '#c9a558', metalness: 0.75, roughness: 0.32 });
@@ -312,10 +313,172 @@ export function buildSecretDoor(slot, opts = {}) {
   }
 
   return {
-    group: g, hit, leaves, sockets, pz, type,
+    group: g, hit, leaves, sockets, pz, type, x: dx, width: W, height: H,
+    gaps: [{ x: dx, w: W }],
     update, setSolved, setOpen,
     get open() { return target >= 0.5; },
     get progress() { return progress; },
     set progress(p) { progress = p; apply(); }
+  };
+}
+
+/* ── 5관 꽃 온실: 가운데 가벽 양옆의 유리문 2개 (한 쌍의 소켓·애니메이션을 공유) ──
+   opts: { pz, roomHeight, gaps: [{ x, w, doorW, doorH }], title }
+   gaps[i].w 는 벽과 가벽 사이 틈 전체 폭(유리 고정틀 포함), doorW 는 실제 여닫히는 문 폭. */
+export function buildDoubleGlassDoors(slot, opts = {}) {
+  const pz = opts.pz ?? 0;
+  const roomH = opts.roomHeight || 7;
+  const gemColor = slot.gemColor || '#d99a1f';
+  const group = new THREE.Group();
+  group.name = `secret-glass-doors-${slot.id}`;
+  const steel = std({ color: '#eef2f2', roughness: 0.35, metalness: 0.35 });
+  const glass = new THREE.MeshStandardMaterial({
+    color: '#cfeaf2', transparent: true, opacity: 0.22, roughness: 0.06, metalness: 0.05,
+    side: THREE.DoubleSide, depthWrite: false
+  });
+  const vine = std({ color: '#6a9a5a', roughness: 0.8 });
+  const socketOff = () => std({ color: '#2a2c33', roughness: 0.4, metalness: 0.4 });
+  const socketOn = () => std({ color: gemColor, emissive: gemColor, emissiveIntensity: 1.4, roughness: 0.2, metalness: 0.5 });
+
+  const units = [];
+  for (const gap of opts.gaps || []) {
+    const GW = gap.w;                     // 틈 전체 폭
+    const DW = gap.doorW || Math.min(2.6, GW - 0.7);
+    const DH = gap.doorH || 3.0;
+    const G = new THREE.Group();
+    G.position.set(gap.x, 0, pz);
+    G.name = `glass-doors-${slot.id}-${gap.x}`;
+
+    // 바깥 기둥(양 끝) · 문설주 · 상인방 · 유리 고정틀
+    G.add(box(0.12, roomH, 0.18, steel, -GW / 2 + 0.06, roomH / 2, 0));
+    G.add(box(0.12, roomH, 0.18, steel, GW / 2 - 0.06, roomH / 2, 0));
+    for (const s of [-1, 1]) G.add(box(0.12, DH + 0.2, 0.18, steel, s * (DW / 2 + 0.06), (DH + 0.2) / 2, 0));
+    G.add(box(DW + 0.24, 0.14, 0.2, steel, 0, DH + 0.1, 0));
+    G.add(box(GW, 0.1, 0.16, steel, 0, roomH - 0.05, 0));
+    G.add(box(GW, 0.08, 0.26, steel, 0, 0.04, 0));
+    // 양옆 고정 유리(문설주와 바깥 기둥 사이)와 문 위 트랜섬 유리
+    const sideW = Math.max(0.05, GW / 2 - DW / 2 - 0.12);
+    const sideCx = DW / 2 + 0.12 + sideW / 2;
+    for (const s of [-1, 1]) G.add(box(sideW, roomH - 0.12, 0.05, glass, s * sideCx, roomH / 2 + 0.02, 0));
+    const transH = Math.max(0.1, roomH - (DH + 0.18) - 0.1);
+    G.add(box(DW, transH, 0.05, glass, 0, DH + 0.18 + transH / 2, 0));
+    // 트랜섬을 나누는 얇은 철골 창살
+    G.add(box(DW, 0.06, 0.1, steel, 0, DH + 0.18 + transH * 0.52, 0));
+    G.add(box(0.06, transH, 0.1, steel, 0, DH + 0.18 + transH / 2, 0));
+
+    // 여닫는 유리문 두 짝 (경첩 = 좌우 문설주)
+    const leaves = [];
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * DW / 2, 0, 0);
+      const leaf = new THREE.Group();
+      leaf.position.x = -side * (DW / 4);
+      const lw = DW / 2 - 0.03;
+      leaf.add(box(lw - 0.06, DH - 0.16, 0.05, glass, 0, DH / 2, 0));
+      // 흰 철골 창살
+      for (const y of [0.1, DH * 0.52, DH - 0.1]) leaf.add(box(lw, 0.08, 0.1, steel, 0, y, 0));
+      for (const x of [-lw / 2 + 0.05, 0, lw / 2 - 0.05]) leaf.add(box(0.07, DH - 0.12, 0.1, steel, x, DH / 2, 0));
+      // 초록 덩굴 장식(온실)
+      for (let i = 0; i < 4; i++) {
+        const leafDot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), vine);
+        leafDot.position.set(-side * 0.24 + (i % 2) * 0.18, 2.0 + i * 0.15, 0.07);
+        leaf.add(leafDot);
+      }
+      // 손잡이 (문 가운데 만나는 쪽)
+      leaf.add(box(0.06, 0.56, 0.14, steel, -side * (lw / 2 - 0.14), DH * 0.46, 0.06));
+      // 가운데 보석 브로치
+      const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0),
+        std({ color: gemColor, emissive: gemColor, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.2 }));
+      brooch.position.set(0, DH * 0.7, 0.09);
+      leaf.add(brooch);
+      pivot.add(leaf);
+      G.add(pivot);
+      leaves.push({ obj: pivot, side, kind: 'pivot' });
+    }
+
+    // 보석 소켓 5개 (문 상인방 위, 양면)
+    const sockets = [];
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 0.36;
+      for (const zz of [0.13, -0.13]) {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), socketOff());
+        s.position.set(x, DH + 0.36, zz);
+        G.add(s); sockets.push({ mesh: s, idx: i });
+      }
+    }
+    // 잠금 표시등 링 (양면)
+    const rings = [];
+    for (const zz of [0.12, -0.12]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 28),
+        new THREE.MeshBasicMaterial({ color: '#ffb4b4', toneMapped: false, transparent: true, opacity: 0.85 }));
+      ring.position.set(0, DH * 0.5, zz);
+      G.add(ring); rings.push(ring);
+    }
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(DW, DH),
+      new THREE.MeshBasicMaterial({ color: '#ffe7b0', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+    glow.position.set(0, DH / 2, -0.16);
+    G.add(glow);
+
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(DW + 0.1, DH, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(0, DH / 2, 0);
+    hit.name = `door-hit-${slot.id}-${gap.x}`;
+    G.add(hit);
+
+    let progress = 0, target = 0, animating = false, fromP = 0, startedAt = 0, duration = 1.5;
+    function apply() {
+      const t = progress;
+      const e = 1 - Math.pow(1 - t, 3);
+      for (const lf of leaves) lf.obj.rotation.y = lf.side * e * 1.9;   // 안쪽(-z)으로 활짝
+      for (const r of rings) r.material.opacity = 0.75 * (1 - e);
+      glow.material.opacity = 0.42 * Math.sin(Math.PI * Math.min(1, t)) + (t >= 1 ? 0.05 : 0);
+    }
+    function setOpen(open, instant) {
+      target = open ? 1 : 0;
+      if (instant) { progress = target; apply(); animating = false; return; }
+      if (Math.abs(progress - target) > 0.001) {
+        fromP = progress; startedAt = performance.now(); duration = open ? 1.5 : 1.1;
+        animating = true;
+      }
+    }
+    function update() {
+      if (!animating) return;
+      const t = Math.max(0, Math.min(1, (performance.now() - startedAt) / (duration * 1000)));
+      progress = fromP + (target - fromP) * t;
+      apply();
+      if (t >= 1) { progress = target; animating = false; apply(); }
+    }
+    G.userData.unit = {
+      group: G, hit, sockets, leaves, pz, x: gap.x, doorW: DW, outerW: GW, height: DH,
+      update, setOpen,
+      setSolved(n) {
+        for (const so of sockets) {
+          const on = so.idx < n;
+          so.mesh.material.dispose();
+          so.mesh.material = on ? socketOn() : socketOff();
+        }
+      },
+      get target() { return target; },
+      get progress() { return progress; }
+    };
+    units.push(G.userData.unit);
+    group.add(G);
+  }
+
+  let target = 0;   // 잠김에서 시작해 buildSuite 가 progress 로 setOpen 한다
+  function setSolved(n) { for (const u of units) u.setSolved(n); }
+  function setOpen(open, instant) { target = open ? 1 : 0; for (const u of units) u.setOpen(open, instant); }
+  function update() { for (const u of units) u.update(); }
+  // 처음에는 소켓이 모두 켜진 것처럼 그리지만, buildSuite 가 곧 setSolved(n) 로 덮어쓴다.
+  for (const u of units) u.setSolved(5);
+
+  return {
+    group, hit: units[0].hit, hits: units.map((u) => u.hit),
+    leaves: units.flatMap((u) => u.leaves || []),
+    sockets: units.flatMap((u) => u.sockets.map((s) => s.mesh)),
+    units, pz, type: 'glass-door', x: units[0] ? units[0].x : 0,
+    gaps: units.map((u) => ({ x: u.x, w: u.doorW })),
+    update, setSolved, setOpen,
+    get open() { return target >= 0.5; },
+    get progress() { return units.length ? Math.min(...units.map((u) => u.progress)) : 0; }
   };
 }

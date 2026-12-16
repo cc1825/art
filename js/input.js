@@ -1,6 +1,6 @@
 // input.js — GTA 스타일 1인칭 컨트롤
 //   데스크톱: 화면 클릭 → Pointer Lock(마우스만 움직여 시선) + 드래그 병행 + 휠 FOV 줌 + WASD/Shift
-//   터치    : 왼쪽 절반 플로팅 조이스틱 + 오른쪽 절반 관성 시선 회전 + 두 손가락 핀치 줌
+//   터치    : 좌하단 고정 조이스틱(이동) + 화면 어디든 터치 드래그 시선 회전 + 두 손가락 핀치 줌
 //   공통    : 탭/클릭은 포인터 좌표(고정 시에는 중앙 조준점) 레이캐스트 → onTap(px, py) 로 넘긴다
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
@@ -17,12 +17,10 @@ const JOY_DEAD = 0.16;   // 이보다 살짝 밀면 이동
 const JOY_RUN = 0.88;    // 끝까지 밀면 달리기
 const TAP_SLOP = 12;     // 이보다 많이 움직이면 탭이 아니라 드래그
 const TAP_MS = 1500;     // 손가락을 거의 움직이지 않고 뗐으면 탭 (움직임이 기준, 시간은 관대하게)
-const TOUCH_SPLIT = 0.48; // 화면 왼쪽 48% = 이동, 나머지 = 시선
 
 export function createInput({ canvas, camera, player, input, isTouch = false, onTap = null, onProbe = null, onLockChange = null }) {
   const $ = (s) => document.querySelector(s);
   const crosshair = $('#crosshair');
-  const joyFloat = $('#joy-float');
   const joyFixed = $('#joystick');
   const modalEl = $('#modal');
   const modalOpen = () => !!modalEl && !modalEl.classList.contains('hidden');
@@ -183,10 +181,9 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
     return !!onTap(px, py);
   }
 
-  /* ── 터치 (왼쪽 절반 조이스틱 · 오른쪽 절반 시선 · 핀치 줌) ── */
+  /* ── 터치 (좌하단 고정 조이스틱은 DOM 이벤트로 · 캔버스는 어디서나 시선 드래그 · 핀치 줌) ── */
   const pts = new Map();          // pointerId -> {x, y, x0, y0, moved, t0}
   let lastTouch = null;           // 마지막 터치 해제 기록 (검증·디버그용)
-  let touchJoy = null;            // { id, cx, cy }
   let touchLook = null;           // { id, x, y }
   let pinch = null;               // { d0, fov0 }
 
@@ -195,16 +192,15 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: 0, t0: performance.now() });
 
     if (pts.size >= 2) {
-      // 두 손가락: 이동·시선은 놓고 핀치 줌
-      endJoystick();
+      // 두 손가락: 시선 회전은 놓고 핀치 줌
       touchLook = null;
       const [a, b] = [...pts.values()];
       pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, fov0: state.fovTarget };
       return;
     }
     if (pinch) return;
-    if (e.clientX < window.innerWidth * TOUCH_SPLIT) startJoystick(e.pointerId, e.clientX, e.clientY);
-    else touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    // 고정 조이스틱(#joystick) 위가 아닌 캔버스의 어느 곳이든 드래그하면 오른쪽과 똑같이 시선이 회전한다.
+    touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY };
   }
 
   function onTouchMove(e) {
@@ -219,7 +215,6 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
       setFovTarget(pinch.fov0 * (pinch.d0 / d));   // 벌리면 확대
       return;
     }
-    if (touchJoy && touchJoy.id === e.pointerId) { moveJoystick(e.clientX, e.clientY); return; }
     if (touchLook && touchLook.id === e.pointerId) {
       const dx = e.clientX - touchLook.x, dy = e.clientY - touchLook.y;
       touchLook.x = e.clientX; touchLook.y = e.clientY;
@@ -234,15 +229,6 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
       if (pts.size < 2) pinch = null;
       return;
     }
-    if (touchJoy && touchJoy.id === e.pointerId) {
-      // 거의 안 움직였으면 탭으로 본다 (작품·벤치 선택)
-      const dt = p ? performance.now() - p.t0 : 9e9;
-      const tap = !!p && p.moved < TAP_SLOP && dt < TAP_MS;
-      lastTouch = { where: 'joy', moved: p ? Math.round(p.moved) : -1, ms: Math.round(dt), tap };
-      endJoystick();
-      if (tap) onTapAt(p.x0, p.y0);
-      return;
-    }
     if (touchLook && touchLook.id === e.pointerId) {
       const dt = p ? performance.now() - p.t0 : 9e9;
       const tap = !!p && p.moved < TAP_SLOP && dt < TAP_MS;
@@ -251,41 +237,6 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
       if (tap) onTapAt(p.x0, p.y0);
     }
   }
-  /* 플로팅 조이스틱 */
-  function startJoystick(id, x, y) {
-    touchJoy = { id, cx: x, cy: y };
-    stick.active = true; stick.x = 0; stick.y = 0;
-    document.body.classList.add('joy-active');
-    if (joyFloat) {
-      joyFloat.classList.add('on');
-      joyFloat.style.transform = `translate(${x - 66}px, ${y - 66}px)`;
-      const knob = joyFloat.querySelector('.stick-knob');
-      if (knob) knob.style.transform = 'translate(0, 0)';
-    }
-    applyMove();
-  }
-  function moveJoystick(x, y) {
-    if (!touchJoy) return;
-    let dx = x - touchJoy.cx, dy = y - touchJoy.cy;
-    const len = Math.hypot(dx, dy);
-    if (len > JOY_R) { dx = dx / len * JOY_R; dy = dy / len * JOY_R; }
-    stick.x = dx / JOY_R; stick.y = dy / JOY_R;
-    const knob = joyFloat && joyFloat.querySelector('.stick-knob');
-    if (knob) knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    applyMove();
-  }
-  function endJoystick() {
-    touchJoy = null;
-    stick.active = false; stick.x = 0; stick.y = 0;
-    document.body.classList.remove('joy-active');
-    if (joyFloat) {
-      joyFloat.classList.remove('on');
-      const knob = joyFloat.querySelector('.stick-knob');
-      if (knob) knob.style.transform = 'translate(0, 0)';
-    }
-    applyMove();
-  }
-
   /* 고정 조이스틱(좌하단) — 기존 위치를 기억하는 사용자를 위해 유지 */
   let fixedId = null;
   if (joyFixed) {
@@ -351,7 +302,7 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
     get fov() { return state.fov; },
     get fovTarget() { return state.fovTarget; },
     fovNow,
-    _debug: () => ({ pts: pts.size, pinch: !!pinch, look: !!touchLook, joy: !!touchJoy,
+    _debug: () => ({ pts: pts.size, pinch: !!pinch, look: !!touchLook,
       stick: { ...stick }, pending: { ...pending }, lastTouch }),
   };
 }

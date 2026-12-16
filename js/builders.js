@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { TEX } from './textures.js';
 import { slotCorners, slotTransform, worldToLocal, localToWorld } from './geometry.js';
-import { buildSecretDoor, SECRET_DOOR_W, SECRET_DOOR_H } from './doors.js';
+import { buildSecretDoor, buildDoubleGlassDoors, SECRET_DOOR_W, SECRET_DOOR_H } from './doors.js';
 
 const D2R = Math.PI / 180;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1067,6 +1067,99 @@ function suiteFloorMat(theme, pal, W, D) {
   });
 }
 
+
+/* ── 유리 온실 파빌리온 공용 도우미 ─────────────────────────────
+   유리 외벽·천창·기둥을 방(앞방·뒷방·향후 확장방)마다 같은 규칙으로 짓는다.
+   그림이 걸린 자리(구간)는 기둥이 절대 가로지르지 않도록 빈 틈에만 기둥을 세운다. */
+function pavPosts(min, max, blocks, maxBay = 4.2) {
+  const margin = 0.24;
+  const pts = [min, max];
+  const bs = (blocks || [])
+    .map(([a, b]) => [Math.max(min, a - margin), Math.min(max, b + margin)])
+    .filter(([a, b]) => b > min && a < max)
+    .sort((x, y) => x[0] - y[0]);
+  const merged = [];
+  for (const b of bs) {
+    if (merged.length && b[0] <= merged[merged.length - 1][1] + 0.05) {
+      merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], b[1]);
+    } else merged.push([b[0], b[1]]);
+  }
+  const gaps = [];
+  let cur = min;
+  for (const [a, b] of merged) { if (a > cur + 0.4) gaps.push([cur, a]); cur = Math.max(cur, b); }
+  if (max > cur + 0.4) gaps.push([cur, max]);
+  for (const [a, b] of gaps) {
+    const len = b - a;
+    if (len > maxBay + 0.3) {
+      const n = Math.ceil(len / maxBay);
+      for (let i = 1; i < n; i++) pts.push(a + (len * i) / n);
+    } else if (len > 1.4 && a > min + 0.05 && b < max - 0.05) {
+      pts.push((a + b) / 2);
+    }
+  }
+  pts.sort((a, b) => a - b);
+  const out = [];
+  for (const p of pts) if (!out.length || Math.abs(p - out[out.length - 1]) > 0.25) out.push(+p.toFixed(2));
+  if (out[0] !== min) out.unshift(min);
+  if (out[out.length - 1] !== max) out.push(max);
+  return out;
+}
+
+// 벽 하나에 걸린 그림들의 차지 구간(벽 좌표계) — 기둥 배치가 이 구간을 피한다.
+function artIntervals(list, wallNames, deps, H, subD, W, zc) {
+  const out = [];
+  for (const a of list || []) {
+    const wName = a.wall || 'Wall-1';
+    if (!wallNames.includes(wName)) continue;
+    const art = deps.artworks[a.art] || {};
+    const h = Math.min(a.height || art.defaultHeight || 2.2, H - 1.2);
+    const w = h * (art.ratio || 0.8);
+    const u = a.u == null ? 0.5 : a.u;
+    if (wName === 'Wall-1' || wName === 'Wall-4') {
+      const x = (u - 0.5) * W;
+      out.push([x - w / 2, x + w / 2]);
+    } else {
+      const z = zc + (0.5 - u) * subD;
+      out.push([z - w / 2, z + w / 2]);
+    }
+  }
+  return out;
+}
+
+function buildPavilionShell(g, opts) {
+  const { W, H, subD, zc, steel, mats, zMin, zMax, leftBlocks, rightBlocks } = opts;
+  // 옆 유리벽 + 기둥(그림 구간 회피) + 상·하단 레일
+  for (const s of [-1, 1]) {
+    g.add(box(0.06, H, subD, mats.glass, s * (W / 2 - 0.03), H / 2, zc));
+    const blocks = s < 0 ? leftBlocks : rightBlocks;
+    for (const z of pavPosts(zMin, zMax, blocks)) {
+      g.add(box(0.12, H, 0.12, steel, s * (W / 2 - 0.07), H / 2, z));
+    }
+    g.add(box(0.1, 0.1, subD, steel, s * (W / 2 - 0.07), H - 0.05, zc));
+    g.add(box(0.1, 0.14, subD, steel, s * (W / 2 - 0.07), 0.07, zc));
+  }
+  // 바깥 끝 유리벽(뒷방의 맨 뒤 벽) + 기둥(그림 구간 회피)
+  if (opts.endWallZ != null) {
+    const dir = opts.endWallDir || 1;
+    const ez = opts.endWallZ;
+    g.add(box(W, H, 0.06, mats.glass, 0, H / 2, ez + dir * 0.03));
+    for (const x of pavPosts(-W / 2, W / 2, opts.endBlocks || [])) {
+      g.add(box(0.12, H, 0.12, steel, x, H / 2, ez + dir * 0.07));
+    }
+    g.add(box(W, 0.1, 0.1, steel, 0, H - 0.05, ez + dir * 0.07));
+    g.add(box(W, 0.14, 0.1, steel, 0, 0.07, ez + dir * 0.07));
+  }
+  // 유리 천창 지붕 + 흰 철골 보
+  const rg = new THREE.Mesh(new THREE.PlaneGeometry(W, subD), new THREE.MeshStandardMaterial({
+    color: '#e8f6fb', transparent: true, opacity: 0.14, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false
+  }));
+  rg.rotation.x = Math.PI / 2; rg.position.set(0, H, zc);
+  g.add(rg);
+  const nx = Math.max(4, Math.round(W / 3.2)), nz = Math.max(3, Math.round(subD / 3.0));
+  for (let i = 0; i <= nx; i++) g.add(box(0.08, 0.1, subD, steel, -W / 2 + (W / nx) * i, H - 0.04, zc));
+  for (let i = 0; i <= nz; i++) g.add(box(W, 0.1, 0.08, steel, 0, H - 0.04, zMin + (subD / nz) * i));
+}
+
 function buildSuite(slot, layout, mats, deps) {
   const r = slot.room;
   const W = r.width, D = r.depth, H = r.height || 6;
@@ -1081,30 +1174,40 @@ function buildSuite(slot, layout, mats, deps) {
   const backInfo = slot.back || { name: slot.name + ' 2', shortName: '' };
   const t = 0.3;
   const g = new THREE.Group(); g.name = slot.id;
+  const zEnt = D / 2;
 
   // ── 바닥 & 천장 ─────────────────────────────────────
   const floorF = new THREE.Mesh(new THREE.PlaneGeometry(W, fd), suiteFloorMat(ftheme, fpal, W, fd));
   floorF.rotation.x = -Math.PI / 2; floorF.position.set(0, 0, zF); g.add(floorF);
   const floorB = new THREE.Mesh(new THREE.PlaneGeometry(W, bd), suiteFloorMat(btheme, bpal, W, bd));
   floorB.rotation.x = -Math.PI / 2; floorB.position.set(0, 0, zB); g.add(floorB);
+  // 유리 온실(glass)은 앞방·뒷방 모두 천장 대신 유리 천창(suiteTheme 에서가 아니라 아래 파빌리온 셸에서)을 쓴다.
   if (!glassFront) {
     const ceilF = new THREE.Mesh(new THREE.PlaneGeometry(W, fd),
       new THREE.MeshStandardMaterial({ color: fpal.ceiling || '#f0ece2', roughness: 0.96 }));
     ceilF.rotation.x = Math.PI / 2; ceilF.position.set(0, H, zF); g.add(ceilF);
+    const ceilB = new THREE.Mesh(new THREE.PlaneGeometry(W, bd),
+      new THREE.MeshStandardMaterial({ color: bpal.ceiling || '#f0ece2', roughness: 0.96 }));
+    ceilB.rotation.x = Math.PI / 2; ceilB.position.set(0, H, zB); g.add(ceilB);
   }
-  const ceilB = new THREE.Mesh(new THREE.PlaneGeometry(W, bd),
-    new THREE.MeshStandardMaterial({ color: bpal.ceiling || '#f0ece2', roughness: 0.96 }));
-  ceilB.rotation.x = Math.PI / 2; ceilB.position.set(0, H, zB); g.add(ceilB);
 
   // ── 옆벽 · 뒤벽 · 입구벽 ────────────────────────────
   const fWallMat = suiteWallMat(fpal, ftheme, W), bWallMat = suiteWallMat(bpal, btheme, W);
+  const pavSteel = glassFront ? new THREE.MeshStandardMaterial({ color: '#f4f8f7', roughness: 0.45, metalness: 0.2 }) : null;
   if (glassFront) {
-    const steel = new THREE.MeshStandardMaterial({ color: '#f4f8f7', roughness: 0.45, metalness: 0.2 });
-    for (const s of [-1, 1]) {
-      g.add(box(0.06, H, fd, mats.glass, s * (W / 2 - 0.03), H / 2, zF));
-      for (let i = 0; i <= 4; i++) g.add(box(0.1, H, 0.1, steel, s * (W / 2 - 0.06), H / 2, pz + (fd / 4) * i));
-      g.add(box(0.1, 0.1, fd, steel, s * (W / 2 - 0.06), H - 0.06, zF));
-    }
+    // 5관 유리 온실: 앞방·뒷방(그리고 향후 확장방)을 모두 유리 파빌리온 셸로 짓는다.
+    // 앞방: 유리 옆벽·유리 천창 / 그림(옆벽) 구간을 피해 세운 흰 철골 기둥.
+    const fLeft = artIntervals(r.artworks, ['Wall-3'], deps, H, fd, W, zF);
+    const fRight = artIntervals(r.artworks, ['Wall-2'], deps, H, fd, W, zF);
+    buildPavilionShell(g, { W, H, subD: fd, zc: zF, zMin: pz, zMax: zEnt, leftBlocks: fLeft, rightBlocks: fRight, steel: pavSteel, mats });
+    // 뒷방: 유리 옆벽·바깥 유리벽·유리 천창 / 5-2 그림 구간도 기둥이 가로지르지 않는다.
+    const bLeft = artIntervals(r.backArtworks, ['Wall-3'], deps, H, bd, W, zB);
+    const bRight = artIntervals(r.backArtworks, ['Wall-2'], deps, H, bd, W, zB);
+    const bEnd = artIntervals(r.backArtworks, ['Wall-1'], deps, H, bd, W, zB);
+    buildPavilionShell(g, {
+      W, H, subD: bd, zc: zB, zMin: -D / 2, zMax: pz, leftBlocks: bLeft, rightBlocks: bRight,
+      steel: pavSteel, mats, endWallZ: -D / 2, endWallDir: 1, endBlocks: bEnd
+    });
   } else {
     g.add(box(t, H, fd, fWallMat, -W / 2 - t / 2, H / 2, zF));
     g.add(box(t, H, fd, fWallMat, W / 2 + t / 2, H / 2, zF));
@@ -1112,24 +1215,31 @@ function buildSuite(slot, layout, mats, deps) {
     const trimF = new THREE.MeshStandardMaterial({ color: fpal.trim, roughness: 0.7 });
     for (const s of [-1, 1]) g.add(box(0.06, 0.14, fd, trimF, s * (W / 2 - 0.03), 0.07, zF));
     for (const s of [-1, 1]) g.add(box(0.1, 0.12, fd, trimF, s * (W / 2 - 0.05), H - 0.2, zF));
+    // 뒷방 옆벽 · 뒤벽
+    g.add(box(t, H, bd, bWallMat, -W / 2 - t / 2, H / 2, zB));
+    g.add(box(t, H, bd, bWallMat, W / 2 + t / 2, H / 2, zB));
+    g.add(box(W + t * 2, H, t, bWallMat, 0, H / 2, -D / 2 - t / 2));
+    const trimB = new THREE.MeshStandardMaterial({ color: bpal.trim, roughness: 0.7 });
+    for (const s of [-1, 1]) g.add(box(0.06, 0.14, bd, trimB, s * (W / 2 - 0.03), 0.07, zB));
+    g.add(box(W, 0.14, 0.06, trimB, 0, 0.07, -D / 2 + 0.03));
+    for (const s of [-1, 1]) g.add(box(0.1, 0.12, bd, trimB, s * (W / 2 - 0.05), H - 0.2, zB));
+    g.add(box(W, 0.12, 0.1, trimB, 0, H - 0.2, -D / 2 + 0.05));
   }
-  // 뒷방 옆벽 · 뒤벽
-  g.add(box(t, H, bd, bWallMat, -W / 2 - t / 2, H / 2, zB));
-  g.add(box(t, H, bd, bWallMat, W / 2 + t / 2, H / 2, zB));
-  g.add(box(W + t * 2, H, t, bWallMat, 0, H / 2, -D / 2 - t / 2));
-  const trimB = new THREE.MeshStandardMaterial({ color: bpal.trim, roughness: 0.7 });
-  for (const s of [-1, 1]) g.add(box(0.06, 0.14, bd, trimB, s * (W / 2 - 0.03), 0.07, zB));
-  g.add(box(W, 0.14, 0.06, trimB, 0, 0.07, -D / 2 + 0.03));
-  for (const s of [-1, 1]) g.add(box(0.1, 0.12, bd, trimB, s * (W / 2 - 0.05), H - 0.2, zB));
-  g.add(box(W, 0.12, 0.1, trimB, 0, H - 0.2, -D / 2 + 0.05));
 
   // 입구벽 (+z, 복도와 만나는 벽) — 복도 문 개구부 4.6m
-  const zEnt = D / 2;
   const sideW = (W - DOOR_W) / 2;
   if (glassFront) {
     g.add(box(sideW, H, 0.06, mats.glass, -(DOOR_W / 2 + sideW / 2), H / 2, zEnt - 0.03));
     g.add(box(sideW, H, 0.06, mats.glass, (DOOR_W / 2 + sideW / 2), H / 2, zEnt - 0.03));
     g.add(box(DOOR_W, H - DOOR_H, 0.06, mats.glass, 0, DOOR_H + (H - DOOR_H) / 2, zEnt - 0.03));
+    // 입구 유리벽 철골 기둥(문 개구부 좌우 틈에만)
+    for (const sx of [-1, 1]) {
+      const x0 = sx < 0 ? -W / 2 : DOOR_W / 2, x1 = sx < 0 ? -DOOR_W / 2 : W / 2;
+      for (const x of pavPosts(x0, x1, [], 3.8)) g.add(box(0.12, H, 0.12, pavSteel, x, H / 2, zEnt - 0.07));
+      g.add(box(sideW, 0.1, 0.1, pavSteel, sx * (DOOR_W / 2 + sideW / 2), H - 0.05, zEnt - 0.07));
+      g.add(box(sideW, 0.14, 0.1, pavSteel, sx * (DOOR_W / 2 + sideW / 2), 0.07, zEnt - 0.07));
+    }
+    g.add(box(DOOR_W, 0.1, 0.1, pavSteel, 0, H - 0.05, zEnt - 0.07));
   } else {
     g.add(box(sideW, H, t, fWallMat, -(DOOR_W / 2 + sideW / 2), H / 2, zEnt + t / 2));
     g.add(box(sideW, H, t, fWallMat, (DOOR_W / 2 + sideW / 2), H / 2, zEnt + t / 2));
@@ -1146,32 +1256,67 @@ function buildSuite(slot, layout, mats, deps) {
     g.add(label);
   }
 
-  // ── 경계벽 (비밀 문 개구부 남기기) ────────────────────
+  // ── 경계벽 + 비밀 문 ────────────────────────────────
+  // 1~4관: 정면 벽 중앙은 대표 작품, 비밀 문은 한쪽 옆(오른쪽 코너 쪽)에 아담한 크기로.
+  // 5관(유리 온실): 가운데 독립 가벽 + 양옆 틈의 유리문 2개.
   const isGlassPart = r.doorType === 'glass-door';
+  const doorTitle = slot.doorTitle || (slot.gemName ? `${slot.gemName}의 비밀 문` : '비밀의 문');
+  let door;
   if (isGlassPart) {
-    const steel = new THREE.MeshStandardMaterial({ color: '#eef2f2', roughness: 0.4, metalness: 0.3 });
-    const pw = W / 2 - SECRET_DOOR_W / 2;
-    for (const s of [-1, 1]) {
-      const px = s * (SECRET_DOOR_W / 2 + pw / 2);
-      g.add(box(pw, H, 0.06, mats.glass, px, H / 2, pz));
-      for (let i = 0; i <= 4; i++) g.add(box(0.1, H, 0.16, steel, s * (SECRET_DOOR_W / 2 + pw * i / 4), H / 2, pz));
-      g.add(box(pw, 0.1, 0.16, steel, px, 0.06, pz));
-      g.add(box(pw, 0.1, 0.16, steel, px, H * 0.55, pz));
-      g.add(box(pw, 0.1, 0.16, steel, px, H - 0.06, pz));
-    }
-    g.add(box(SECRET_DOOR_W, H - SECRET_DOOR_H, 0.06, mats.glass, 0, SECRET_DOOR_H + (H - SECRET_DOOR_H) / 2, pz));
-    g.add(box(SECRET_DOOR_W, 0.1, 0.2, steel, 0, SECRET_DOOR_H + 0.05, pz));
+    const pw = (r.partition && r.partition.width) || Math.min(W - 7.4, 11.6);
+    const ph = (r.partition && r.partition.height) || Math.min(H - 1.6, 5.2);
+    const partMat = new THREE.MeshStandardMaterial({ color: '#f7f5f0', roughness: 0.88 });
+    const capMat = new THREE.MeshStandardMaterial({ color: '#d9ddd8', roughness: 0.6 });
+    // 중앙 독립 가벽(양옆에 통로 틈을 남긴다)
+    g.add(box(pw, ph, 0.24, partMat, 0, ph / 2, pz));
+    g.add(box(pw + 0.14, 0.1, 0.34, capMat, 0, ph + 0.05, pz));
+    g.add(box(pw + 0.2, 0.1, 0.4, capMat, 0, 0.05, pz));
+    for (const s of [-1, 1]) g.add(box(0.07, ph - 0.2, 0.3, capMat, s * (pw / 2 - 0.05), ph / 2, pz));
+    // 양옆 틈(가벽과 유리 옆벽 사이)의 유리문 2개
+    const gapW = W / 2 - pw / 2 - 0.06;
+    const gapX = pw / 2 + gapW / 2;
+    const dw = Math.min(r.glassDoorW || 2.6, gapW - 0.7);
+    const dh = r.glassDoorH || 3.0;
+    const gaps = [
+      { x: -gapX, w: gapW, doorW: dw, doorH: dh },
+      { x: gapX, w: gapW, doorW: dw, doorH: dh }
+    ];
+    door = buildDoubleGlassDoors(slot, { pz, roomHeight: H, gaps, title: doorTitle });
+    slot._doorGaps = door.gaps;
+    slot._doorX = null;
   } else {
-    const sideW2 = W / 2 - SECRET_DOOR_W / 2;
-    for (const s of [-1, 1]) {
-      const cx = s * (SECRET_DOOR_W / 2 + sideW2 / 2);
-      g.add(box(sideW2, H, 0.14, fWallMat, cx, H / 2, pz + 0.08));
-      g.add(box(sideW2, H, 0.14, bWallMat, cx, H / 2, pz - 0.08));
-      g.add(box(0.06, 0.14, 0.14, new THREE.MeshStandardMaterial({ color: fpal.trim, roughness: 0.7 }), s * (W / 2 - 0.1), 0.07, pz + 0.1));
+    const dw = r.doorW || 2.2, dh = r.doorH || 2.5;
+    const dx = r.doorX != null ? r.doorX : (W / 2 - 2.0);
+    const x0 = -W / 2, x1 = dx - dw / 2, x2 = dx + dw / 2, x3 = W / 2;
+    const segs = [[x0, x1], [x2, x3]].filter(([a, b]) => b - a > 0.02);
+    const trimF2 = new THREE.MeshStandardMaterial({ color: fpal.trim, roughness: 0.7 });
+    for (const [a, b] of segs) {
+      const sw = b - a, cx = (a + b) / 2;
+      g.add(box(sw, H, 0.14, fWallMat, cx, H / 2, pz + 0.08));
+      g.add(box(sw, H, 0.14, bWallMat, cx, H / 2, pz - 0.08));
+      g.add(box(sw, 0.14, 0.06, trimF2, cx, 0.07, pz + 0.17));
     }
-    g.add(box(SECRET_DOOR_W, H - SECRET_DOOR_H, 0.14, fWallMat, 0, SECRET_DOOR_H + (H - SECRET_DOOR_H) / 2, pz + 0.08));
-    g.add(box(SECRET_DOOR_W, H - SECRET_DOOR_H, 0.14, bWallMat, 0, SECRET_DOOR_H + (H - SECRET_DOOR_H) / 2, pz - 0.08));
+    const topH = H - dh;
+    g.add(box(dw, topH, 0.14, fWallMat, dx, dh + topH / 2, pz + 0.08));
+    g.add(box(dw, topH, 0.14, bWallMat, dx, dh + topH / 2, pz - 0.08));
+    door = buildSecretDoor(slot, { pz, x: dx, width: dw, height: dh, title: doorTitle });
+    slot._doorGaps = door.gaps;
+    slot._doorX = dx;
   }
+  g.add(door.group);
+  if (door.hits) {
+    door.hits.forEach((h, i) => deps.interactives.push({
+      mesh: h, kind: 'door', label: '비밀의 문',
+      pick: { kind: 'door', slotId: slot.id, doorX: door.gaps[i] ? door.gaps[i].x : 0 }
+    }));
+  } else {
+    deps.interactives.push({
+      mesh: door.hit, kind: 'door', label: '비밀의 문',
+      pick: { kind: 'door', slotId: slot.id, doorX: door.x || 0 }
+    });
+  }
+  deps.doors = deps.doors || {};
+  deps.doors[slot.id] = door;
 
   // ── 입구 아치 몰딩 (통일 뼈대) — 복도 쪽에서 보이는 아치 —
   const archTrim = new THREE.MeshStandardMaterial({ color: fpal.trim || '#b9a887', roughness: 0.7 });
@@ -1237,16 +1382,6 @@ function buildSuite(slot, layout, mats, deps) {
   };
   addBenches(r.benches, frontId);
   addBenches(r.backBenches, backId);
-
-  // 컨셉 비밀 문
-  const door = buildSecretDoor(slot, {
-    pz,
-    title: slot.doorTitle || (slot.gemName ? `${slot.gemName}의 비밀 문` : '비밀의 문')
-  });
-  g.add(door.group);
-  deps.interactives.push({ mesh: door.hit, kind: 'door', label: '비밀의 문', pick: { kind: 'door', slotId: slot.id } });
-  deps.doors = deps.doors || {};
-  deps.doors[slot.id] = door;
 
   // 존 등록 (앞방 · 뒷방)
   deps.zones[frontId] = {
@@ -1380,24 +1515,8 @@ function suiteTheme(theme, ctx) {
     const p2 = new THREE.PointLight('#8fa8ff', 1, 24, 1.5); p2.position.set(3, 3.6, zc - 2.0); mkLight(p2, 38);
     const p3 = new THREE.PointLight('#f4ecff', 1, 22, 1.5); p3.position.set(0, 4.2, zc + 2.0); mkLight(p3, 30);
   } else if (theme === 'pavilion') {
-    // 유리 온실 — 흰 철골 격자 + 천창 지붕 + 화단
-    const fm = new THREE.MeshStandardMaterial({ color: '#f7faf8', roughness: 0.5, metalness: 0.15 });
-    for (let i = 0; i <= 6; i++) {
-      const x = -W / 2 + (W / 6) * i;
-      g.add(box(0.1, H, 0.1, fm, x, H / 2, zc + subD / 2 - 0.08));
-      g.add(box(0.1, H, 0.1, fm, x, H / 2, zc - subD / 2 + 0.08));
-    }
-    for (let i = 0; i <= 4; i++) {
-      const z = zc - subD / 2 + (subD / 4) * i;
-      g.add(box(0.1, H, 0.1, fm, -W / 2 + 0.08, H / 2, z));
-      g.add(box(0.1, H, 0.1, fm, W / 2 - 0.08, H / 2, z));
-    }
-    const rg = new THREE.Mesh(new THREE.PlaneGeometry(W, subD), new THREE.MeshStandardMaterial({
-      color: '#e8f6fb', transparent: true, opacity: 0.14, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false
-    }));
-    rg.rotation.x = Math.PI / 2; rg.position.set(0, H, zc); g.add(rg);
-    for (let i = 0; i <= 8; i++) g.add(box(0.07, 0.1, subD, fm, -W / 2 + (W / 8) * i, H - 0.03, zc));
-    for (let i = 0; i <= 4; i++) g.add(box(W, 0.1, 0.07, fm, 0, H - 0.03, zc - subD / 2 + (subD / 4) * i));
+    // 유리 온실 — 유리 외벽·천창·철골 기둥은 buildSuite 의 buildPavilionShell 이 담당한다.
+    // 여기서는 화단·가벽 위 전시 명판·햇빛만 더한다.
     for (const bd of r.flowerBeds || []) {
       const bz = bd.pos[1];   // flowerBeds.pos 는 슬롯 로컬 좌표(앞방 0..fd)
       const [bw, bd2] = bd.size;
@@ -1406,32 +1525,38 @@ function suiteTheme(theme, ctx) {
       g.add(clusterFlowers(bd.pos[0], bz, bw - 0.3, bd2 - 0.3, 26, 0.53));
     }
     if (r.exhibition) {
-      const sign = signPlane(r.exhibition.title, r.exhibition.note, 4.6, 0.9, 0);
-      sign.position.set(0, H - 1.0, zc - subD / 2 + 0.26);
+      const partH = (r.partition && r.partition.height) || Math.min(H - 1.6, 5.2);
+      const sign = signPlane(r.exhibition.title, r.exhibition.note, 3.9, 0.72, 0);
+      sign.position.set(0, Math.min(H - 0.7, partH + 0.46), zc - subD / 2);
       g.add(sign);
     }
     const sun = new THREE.DirectionalLight('#fff6e2', 1);
     sun.position.set(-7, 16, zc + 6); sun.target.position.set(0, 0, zc);
     g.add(sun.target); mkLight(sun, 1.15);
-    const fill1 = new THREE.PointLight('#f2f7f4', 1, 22, 1.5); fill1.position.set(-1.5, 4.2, zc + 1.5); mkLight(fill1, 26);
-    const fill2 = new THREE.PointLight('#fff2e0', 1, 22, 1.5); fill2.position.set(2.5, 4.0, zc - 1.5); mkLight(fill2, 22);
+
   } else if (theme === 'flowerhall') {
-    // 세계 꽃 거장전 — 분홍빛 화이트 갤러리 + 천창 스트립 + 꽃 화분
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.7, subD * 0.55), new THREE.MeshBasicMaterial({ color: '#fff6fa', toneMapped: false }));
-    strip.rotation.x = Math.PI / 2; strip.position.set(0, H - 0.02, zc); g.add(strip);
+    // 세계 꽃 거장전 — 5-2(와 이후 5-3·5-4 확장방)도 5-1 과 이어지는 유리 온실 파빌리온이다.
+    // 유리 외벽·천창·철골 기둥은 buildPavilionShell 이 짓고, 여기서는 매단 꽃 공·꽃 화분·화단·햇빛을 더한다.
     for (let i = 0; i < 4; i++) {
       const hang = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8),
         new THREE.MeshStandardMaterial({ color: ['#ffd0e0', '#ffe6a8', '#e0b8ff', '#ffc4c4'][i], emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.5 }));
       hang.position.set(-4.5 + i * 3.0, H - 1.3 - (i % 2) * 0.4, zc + (i % 2 ? -1.5 : 1.0));
       g.add(hang);
     }
-    const p1 = new THREE.PointLight('#ffe6ee', 1, 24, 1.5); p1.position.set(-3, 4.0, zc + 1.2); mkLight(p1, 46);
-    const p2 = new THREE.PointLight('#fff0cc', 1, 24, 1.5); p2.position.set(3, 4.0, zc - 1.5); mkLight(p2, 44);
     for (const s of [-1, 1]) {
       g.add(box(1.7, 0.5, 0.65, new THREE.MeshStandardMaterial({ color: '#e6cfd4', roughness: 0.9 }), s * (W / 2 - 1.5), 0.25, zc - subD / 2 + 0.5));
       g.add(clusterFlowers(s * (W / 2 - 1.5), zc - subD / 2 + 0.5, 1.5, 0.5, 14, 0.52));
     }
-    const p3 = new THREE.PointLight('#fff2f6', 1, 22, 1.5); p3.position.set(0, 4.2, zc - 1.0); mkLight(p3, 28);
+    for (const bd of r.backFlowerBeds || []) {
+      const [bw, bd2] = bd.size;
+      g.add(box(bw, 0.5, bd2, new THREE.MeshStandardMaterial({ color: '#e6cfd4', roughness: 0.9 }), bd.pos[0], 0.25, bd.pos[1]));
+      g.add(box(bw - 0.16, 0.06, bd2 - 0.16, new THREE.MeshStandardMaterial({ color: '#4c3a26', roughness: 1 }), bd.pos[0], 0.5, bd.pos[1]));
+      g.add(clusterFlowers(bd.pos[0], bd.pos[1], bw - 0.3, bd2 - 0.3, 24, 0.53));
+    }
+    const sun = new THREE.DirectionalLight('#fff6e2', 1);
+    sun.position.set(-7, 16, zc + 6); sun.target.position.set(0, 0, zc);
+    g.add(sun.target); mkLight(sun, 1.15);
+
   } else {
     const l = new THREE.PointLight('#fff4e0', 1, 22, 1.5); l.position.set(0, H - 1.2, zc); mkLight(l, 45);
   }

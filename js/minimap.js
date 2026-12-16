@@ -139,9 +139,13 @@ export class Minimap {
         const a2 = to(...localToWorld(z.tf, z.W / 2, z.split.pz));
         x.beginPath(); x.moveTo(...a1); x.lineTo(...a2);
         x.strokeStyle = 'rgba(30,30,36,0.5)'; x.lineWidth = 1; x.setLineDash([3, 2]); x.stroke(); x.setLineDash([]);
-        // 비밀 문 표시
-        const dc = to(...localToWorld(z.tf, 0, z.split.pz));
-        x.fillStyle = '#ffe9a8'; x.beginPath(); x.arc(dc[0], dc[1], 1.8, 0, Math.PI * 2); x.fill();
+        // 비밀 문 표시 (1~4관은 한쪽 옆 문 1개, 5관 온실은 가벽 양옆 유리문 2개)
+        const gaps = (s._doorGaps && s._doorGaps.length) ? s._doorGaps : [{ x: 0 }];
+        x.fillStyle = '#ffe9a8';
+        for (const g of gaps) {
+          const dc = to(...localToWorld(z.tf, g.x, z.split.pz));
+          x.beginPath(); x.arc(dc[0], dc[1], 1.8, 0, Math.PI * 2); x.fill();
+        }
         // 라벨: 앞방(1-1) · 뒷방(1-2)
         const fIdx = s.index || '';
         const bIdx = (s.back && s.back.index) || '';

@@ -25,7 +25,7 @@ html, body {
 /* ── 상단 ─────────────────────────────── */
 #hud-top {
   position: fixed; top: 0; left: 0; right: 0;
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: flex-end;
   gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px 0 16px;
   pointer-events: none; z-index: 12;
 }
@@ -41,12 +41,23 @@ html, body {
 .brand-text i { font-style: normal; font-size: 10px; opacity: .6; letter-spacing: .04em; }
 
 #zone-badge {
+  position: relative;
   display: flex; flex-direction: column; align-items: flex-end;
   background: var(--glass); border: 1px solid var(--glass-line);
-  border-radius: 12px; padding: 7px 12px; backdrop-filter: blur(10px);
+  border-radius: 12px; padding: 7px 24px 7px 12px; backdrop-filter: blur(10px);
   box-shadow: var(--shadow); text-align: right;
+  pointer-events: auto; cursor: pointer; appearance: none; -webkit-appearance: none;
+  font-family: var(--sans); color: var(--paper);
+  transition: background .2s, border-color .2s;
+}
+#zone-badge:hover { background: rgba(30, 36, 44, .9); border-color: rgba(217, 178, 113, .55); }
+#zone-badge:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#zone-badge .zone-chev {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  font-style: normal; font-size: 10px; line-height: 1; color: var(--gold); opacity: .9; pointer-events: none;
 }
 .hud-right { display: flex; align-items: center; gap: 8px; }
+.hud-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; pointer-events: none; }
 #btn-look {
   pointer-events: auto; cursor: pointer; font-family: var(--sans);
   font-size: 11px; color: var(--paper); white-space: nowrap;
@@ -70,6 +81,7 @@ body.touch #btn-look { display: none; }
 }
 #minimap { width: 100%; height: 178px; display: block; cursor: pointer; border-radius: 8px; }
 .map-caption { font-size: 9px; opacity: .55; text-align: center; padding-top: 4px; letter-spacing: .02em; }
+#minimap-wrap.hidden { display: none; }
 
 /* ── 방 배너 ──────────────────────────── */
 #banner {
@@ -117,15 +129,6 @@ body.joy-active #joystick { opacity: .25; }
   touch-action: none;
 }
 body.touch #joystick { display: block; }
-/* 왼쪽 절반 아무 곳이나 누르면 그 자리에 뜨는 조이스틱 */
-#joy-float {
-  position: fixed; left: 0; top: 0; width: 132px; height: 132px;
-  z-index: 13; display: none; pointer-events: none; touch-action: none;
-  will-change: transform;
-}
-#joy-float.on { display: block; }
-#joy-float .stick-base { background: radial-gradient(circle at 50% 50%, rgba(217,178,113,.22), rgba(10,12,16,.5) 72%); }
-#joy-float .stick-knob { transition: none; }
 .stick-base {
   position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.12), rgba(10,12,16,.42) 70%);
@@ -222,7 +225,7 @@ body.locked #scene { cursor: none; }
   border: 1px solid var(--glass-line); backdrop-filter: blur(8px); transition: background .2s, right .3s ease;
 }
 .panel-toggle:hover { background: rgba(217,178,113,.24); border-color: rgba(217,178,113,.6); }
-.docent.collapsed .panel-toggle { top: 56px; right: 12px; }
+.docent.collapsed .panel-toggle { top: 12px; right: 54px; }
 .no-image {
   padding: 28px; text-align: center; font-family: var(--serif); font-size: 18px;
   line-height: 1.5; color: #e8e0d0;
@@ -250,6 +253,7 @@ body.locked #scene { cursor: none; }
   transition: background .2s, border-color .2s, color .2s, transform .15s;
 }
 .speak-btn:hover { background: rgba(217, 178, 113, .26); }
+.speak-btn { min-width: 96px; text-align: center; }
 .speak-btn.on { background: var(--gold); color: #241a09; border-color: transparent; }
 .speak-btn:active { transform: scale(.97); }
 .speak-btn[disabled] { opacity: .55; cursor: default; }
@@ -349,8 +353,8 @@ body.locked #scene { cursor: none; }
   .docent .info-head { padding: 18px 18px 6px; }
   .docent .info-body { padding: 8px 18px 4px; overflow: visible; }
   .docent .info-foot { padding: 8px 18px 14px; }
-  .docent .panel-toggle { top: 12px; right: 12px; }
-  .docent.collapsed .panel-toggle { top: 12px; right: 12px; }
+  .docent .panel-toggle { top: 10px; right: 54px; }
+  .docent.collapsed .panel-toggle { top: 10px; right: 54px; }
   .docent h2 { font-size: 20px; }
   .modal-sheet { width: 96vw; max-height: 92vh; border-radius: 18px; }
   .courses, .simple { padding: 22px 18px 20px; }
@@ -386,28 +390,27 @@ body.touch #btn-look { display: none; }
 /* 별빛 친구 말풍선 */
 #friend-bubble {
   position: fixed; z-index: 16; pointer-events: none;
-  max-width: min(300px, 60vw); transform: translateX(-50%);
-  background: linear-gradient(135deg, rgba(58, 34, 108, .94), rgba(120, 40, 120, .94));
-  border: 1px solid rgba(255, 210, 255, .55);
-  color: #fff7ff; font-size: 12px; line-height: 1.5; font-weight: 600;
-  padding: 9px 13px; border-radius: 16px 16px 16px 4px;
-  box-shadow: 0 10px 30px rgba(30, 0, 60, .45), 0 0 18px rgba(220, 120, 255, .35);
+  box-sizing: border-box; width: max-content; max-width: min(280px, 56vw);
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, #45267f 0%, #7f2b93 100%);
+  border: 1.5px solid rgba(255, 222, 255, .8);
+  color: #fff9ff; font-size: 12px; line-height: 1.5; font-weight: 600; letter-spacing: .01em;
+  padding: 10px 14px; border-radius: 18px; text-align: left;
+  word-break: keep-all; overflow-wrap: anywhere;
+  box-shadow: 0 10px 26px rgba(24, 0, 46, .42), 0 0 14px rgba(210, 120, 255, .22);
   animation: bubblePop .25s ease-out;
 }
 #friend-bubble.hidden { display: none; }
 #friend-bubble::after {
-  content: ''; position: absolute; right: 18px; bottom: -7px;
-  width: 12px; height: 12px; transform: rotate(45deg);
-  background: rgba(120, 40, 120, .94); border-right: 1px solid rgba(255, 210, 255, .55); border-bottom: 1px solid rgba(255, 210, 255, .55);
+  content: ''; position: absolute; right: 20px; bottom: -7px;
+  width: 13px; height: 13px; transform: rotate(45deg);
+  background: #7f2b93; border-right: 1.5px solid rgba(255, 222, 255, .8); border-bottom: 1.5px solid rgba(255, 222, 255, .8);
+  border-bottom-right-radius: 3px;
 }
 @keyframes bubblePop { from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(.95); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
 
 /* 도슨트: 원본 안내 · 녹음 버튼 */
-.viewer-note {
-  position: absolute; left: 14px; bottom: 12px; font-size: 10px; letter-spacing: .02em;
-  color: rgba(255,255,255,.55); background: rgba(0,0,0,.38); padding: 4px 9px; border-radius: 999px;
-  pointer-events: none;
-}
+/* 도슨트: 녹음 버튼 */
 .rec-toggle {
   font-family: var(--sans); font-size: 12px; font-weight: 600;
   padding: 8px 14px; border-radius: 999px; cursor: pointer;
@@ -417,6 +420,8 @@ body.touch #btn-look { display: none; }
 }
 .rec-toggle:hover { background: rgba(160, 110, 230, .3); }
 .rec-toggle.on { background: #b68cff; color: #1d1035; border-color: transparent; }
+.rec-count { color: #d8bfff; opacity: .9; }
+.speak-btn, .rec-toggle { white-space: nowrap; }
 
 /* 관찰 퍼즐 카드 */
 .puzzle-card {
@@ -529,4 +534,59 @@ body.touch #btn-look { display: none; }
   #friend-bubble { font-size: 11px; max-width: 64vw; }
   .storybook, .fountain { padding: 22px 16px 18px; }
   .hud-right { gap: 5px; max-width: 76vw; }
+}
+
+/* ── 모바일 정리 (<=768px): 상단 HUD·미니맵·별빛 친구·하단 버튼 겹침 0 ── */
+@media (max-width: 768px) {
+  #hud-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    gap: 5px 6px;
+    padding: max(8px, env(safe-area-inset-top)) 8px 0 8px;
+    align-items: center;
+  }
+  .brand { grid-column: 1; grid-row: 1; min-width: 0; gap: 6px; }
+  .brand-mark { width: 24px; height: 24px; font-size: 11px; flex: none; }
+  .brand-text b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand-text i { display: none; }
+  .hud-right { display: contents; }
+  #hud-stats { grid-column: 2; grid-row: 1; justify-self: end; font-size: 10.5px; padding: 4px 9px; gap: 6px; }
+  #hud-stats b { font-size: 12px; }
+  .hud-pills { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: nowrap; gap: 4px; justify-content: stretch; }
+  .hud-pills .pill { flex: 1 1 0; min-width: 0; text-align: center; font-size: 10px; padding: 6px 4px; overflow: hidden; text-overflow: ellipsis; }
+  .hud-pills #btn-look { display: none; }
+  #zone-badge {
+    position: fixed; left: 8px; top: calc(env(safe-area-inset-top) + 78px);
+    max-width: calc(100vw - 156px); padding: 5px 22px 5px 9px; border-radius: 10px; z-index: 12;
+  }
+  #zone-badge .zone-chev { right: 7px; font-size: 9px; }
+  body.map-hidden #banner {
+    top: calc(env(safe-area-inset-top) + 116px); left: 8px; right: auto; transform: none;
+    text-align: left; max-width: calc(100vw - 160px);
+  }
+  #zone-badge b { font-size: 11.5px; }
+  #zone-badge span { font-size: 8.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #minimap-wrap {
+    position: fixed; top: calc(env(safe-area-inset-top) + 78px); right: 8px;
+    width: 126px; padding: 5px 5px 3px; border-radius: 11px; z-index: 11;
+  }
+  #minimap { height: 90px; }
+  .map-caption { font-size: 7px; padding-top: 2px; }
+  #banner { top: calc(env(safe-area-inset-top) + 202px); max-width: 86vw; padding: 7px 12px; }
+  #hint, #hint-touch, body.touch #hint-touch { display: none !important; }
+  #hud-bottom {
+    left: 6px; right: 6px; bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 4px; justify-content: space-between;
+  }
+  #hud-bottom button {
+    flex: 1 1 auto; min-width: 0; font-size: 10px; padding: 8px 5px; border-radius: 9px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
+  }
+  #hud-bottom #btn-help { flex: 0 0 30px; padding: 8px 0; }
+  #joystick { left: 14px; bottom: calc(62px + env(safe-area-inset-bottom)); width: 116px; height: 116px; }
+  #sit-card { bottom: calc(58px + env(safe-area-inset-bottom)); }
+  #toast { bottom: calc(62px + env(safe-area-inset-bottom)); }
+  #friend-bubble { font-size: 11.5px; max-width: 56vw; padding: 9px 12px; }
+  .docent .panel-toggle, .docent.collapsed .panel-toggle { top: 10px; right: 54px; }
 }

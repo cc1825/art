@@ -209,6 +209,7 @@ async function boot() {
 
   wireInput(pickables);
   wireButtons();
+  wireMinimapToggle();
   window.addEventListener('resize', onResize);
 
   setLoad(0.85, '문을 여는 중…');
@@ -369,7 +370,7 @@ function walkableAt(x, z) {
   let inArea = false;
   for (const a of deps.areas) { if (pointIn(a, x, z)) { inArea = true; break; } }
   if (!inArea) return false;
-  // suite 슬롯 경계벽
+  // suite 슬롯 경계벽 (비밀 문 개구부 — 문 위치·폭은 doors 의 gaps 를 그대로 따른다)
   for (const slot of layout.slots) {
     if (!slot.room.frontDepth) continue;
     const tf = slotById[slot.id] || slotTransform(slot);
@@ -380,10 +381,33 @@ function walkableAt(x, z) {
       const door = deps.doors && deps.doors[slot.id];
       const passable = door && door.open && door.progress > 0.5;
       if (!passable) return false;
-      if (Math.abs(lx) > SECRET_DOOR_W / 2 - 0.32) return false;   // 문 개구부 밖 벽면
+      const gaps = doorGapsOf(slot);
+      const okGap = gaps.some((g) => Math.abs(lx - g.x) <= Math.max(0.35, g.w / 2 - 0.30));
+      if (!okGap) return false;   // 문 개구부(또는 유리문 2곳) 밖 벽면·가벽
     }
   }
   return true;
+}
+
+/* ── 비밀 문 개구부 도우미 (1~4관: 한쪽 옆 문 1개 · 5관: 양옆 유리문 2개) ── */
+function doorGapsOf(slot) {
+  const door = deps && deps.doors && deps.doors[slot.id];
+  if (door && door.gaps && door.gaps.length) return door.gaps;
+  const x = (door && door.x) || 0;
+  const w = (door && door.width) || SECRET_DOOR_W;
+  return [{ x, w }];
+}
+function passXFor(slot, wx, wz) {
+  const gaps = doorGapsOf(slot);
+  if (gaps.length === 1) return gaps[0].x;
+  const tf = slotById[slot.id] || slotTransform(slot);
+  const lx = (wx == null || wz == null) ? 0 : worldToLocal(tf, wx, wz)[0];
+  let best = gaps[0].x, bd = Infinity;
+  for (const g of gaps) {
+    const d = Math.abs(g.x - lx);
+    if (d < bd) { bd = d; best = g.x; }
+  }
+  return best;
 }
 
 /* ── 퍼즐·문 · 진행 ─────────────────────────────────────── */
@@ -510,6 +534,29 @@ function loadArt(artId, zoneId) {
   });
 }
 
+// 앞방(X-1)에 들어가면 그 뒤 숨은 방(X-2)의 그림을 백그라운드에서 미리 불러 둔다.
+// (초기 로툰다 진입 때는 부르지 않고, 문을 열고 뒷방에 들어갔을 때 바로 보이게)
+function prefetchZone(zoneId) {
+  if (!zoneId || zoneState[zoneId] === 'loading' || zoneState[zoneId] === 'loaded') return;
+  const ids = (zoneArt[zoneId] || []).filter((id) => artData[id] && artData[id].image
+    && !(frameByArt[id] || []).some((f) => f.userData && f.userData.__loaded));
+  if (!ids.length) { zoneState[zoneId] = 'loaded'; zoneLoadedAt[zoneId] = performance.now(); return; }
+  zoneState[zoneId] = 'loading';
+  const seq = ids.reduce(
+    (p, id) => p.then(() => loadArt(id, zoneId).catch(() => null)).then(() => new Promise((r) => setTimeout(r, 90))),
+    Promise.resolve()
+  );
+  seq.then(() => {
+    zoneState[zoneId] = 'loaded';
+    zoneLoadedAt[zoneId] = performance.now();
+    if (living) {
+      for (const id of ids) {
+        living.exists(id).then((ok) => { if (ok) living.ensure(id).then(() => ui.updateHud()); }).catch(() => {});
+      }
+    }
+  });
+}
+
 function ensureZone(zoneId) {
   if (!zoneId || zoneState[zoneId] === 'loading' || zoneState[zoneId] === 'loaded') return;
   const ids = (zoneArt[zoneId] || []).filter((id) => artData[id] && artData[id].image);
@@ -566,6 +613,10 @@ function evictFarZones(keepId) {
 function enterZone(zoneId, first) {
   const z = deps.zones[zoneId];
   if (!z) return;
+  // 앞방(X-1) 입장 순간, 뒤쪽 숨은 방(X-2) 그림을 백그라운드에서 미리 프리로드
+  if (zoneId && !/-b$/.test(zoneId) && deps.zones[zoneId + '-b']) {
+    setTimeout(() => prefetchZone(zoneId + '-b'), 180);
+  }
   document.querySelector('#zone-badge b').textContent = z.name;
   const sub = z.id === 'rotunda' ? '5관 × 2실 10개의 방 · 정원 분수대' :
     (z.outdoor ? '야외 · 소원 분수대와 조각 정원' :
@@ -622,8 +673,9 @@ function routeFromTo(sx, sz, tx, tz, targetZoneId) {
     const slot = layout.slots.find((s) => s.id === curSlot);
     const pz = slot._pz != null ? slot._pz : 0;
     if (curZone !== targetZoneId) {
-      pts.push(slotPoint(curSlot, 0, pz + 2.2));
-      pts.push(slotPoint(curSlot, 0, pz - 2.2));
+      const px = passXFor(slot, player.pos.x, player.pos.z);
+      pts.push(slotPoint(curSlot, px, pz + 2.2));
+      pts.push(slotPoint(curSlot, px, pz - 2.2));
     }
     pts.push([tx, tz]);
     return pts;
@@ -633,7 +685,8 @@ function routeFromTo(sx, sz, tx, tz, targetZoneId) {
     if (isBackZone(curZone)) {
       const slot = layout.slots.find((s) => s.id === curSlot);
       const pz = slot && slot._pz != null ? slot._pz : 0;
-      pts.push(slotPoint(curSlot, 0, pz + 2.2));
+      const px = slot ? passXFor(slot, player.pos.x, player.pos.z) : 0;
+      pts.push(slotPoint(curSlot, px, pz + 2.2));
     }
     if (!inCorridor) { const d = doorPoint(curZone); if (d) pts.push(d); }
     const m = corridorMid(curZone); if (m) pts.push(m);
@@ -647,8 +700,9 @@ function routeFromTo(sx, sz, tx, tz, targetZoneId) {
     if (isBackZone(targetZoneId)) {
       const slot = layout.slots.find((s) => s.id === tgtSlot);
       const pz = slot && slot._pz != null ? slot._pz : 0;
-      pts.push(slotPoint(tgtSlot, 0, pz + 2.2));
-      pts.push(slotPoint(tgtSlot, 0, pz - 2.2));
+      const px = slot ? passXFor(slot, tx, tz) : 0;
+      pts.push(slotPoint(tgtSlot, px, pz + 2.2));
+      pts.push(slotPoint(tgtSlot, px, pz - 2.2));
     }
     pts.push([tx, tz]);
   } else {
@@ -803,7 +857,8 @@ function wireInput(pickables) {
       if (door) {
         const slot = layout.slots.find((s) => s.id === slotId);
         const pz = slot._pz != null ? slot._pz : 0;
-        const stand = slotPoint(slotId, 0, pz + 2.6);
+        const dx = pick.doorX != null ? pick.doorX : (door.x || 0);
+        const stand = slotPoint(slotId, dx, pz + 2.4);
         const dNow = Math.hypot(player.pos.x - stand[0], player.pos.z - stand[1]);
         if (dNow < 4.0) tryDoor(slotId);
         else {
@@ -887,6 +942,27 @@ function wireButtons() {
   if (livingBtn) livingBtn.addEventListener('click', () => onLivingToggle());
   const wishBtn = document.getElementById('btn-wish');
   if (wishBtn) wishBtn.addEventListener('click', () => onFountainOpen());
+}
+
+// 현위치 칩(#zone-badge)을 누르면 미니맵 접기/펼치기 토글 (모바일에서 별빛 친구가 우상단을 시원하게 쓸 수 있게)
+function wireMinimapToggle() {
+  const badge = document.getElementById('zone-badge');
+  const wrap = document.getElementById('minimap-wrap');
+  if (!badge || !wrap) return;
+  const chev = badge.querySelector('.zone-chev');
+  const apply = (on) => {
+    wrap.classList.toggle('hidden', !on);
+    document.body.classList.toggle('map-hidden', !on);
+    badge.setAttribute('aria-expanded', String(on));
+    badge.title = on ? '현위치 칩을 누르면 미니맵을 접어요' : '현위치 칩을 누르면 미니맵을 펼쳐요';
+    if (chev) chev.textContent = on ? '▾' : '▸';
+  };
+  apply(true);
+  badge.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    apply(wrap.classList.contains('hidden'));
+  });
 }
 
 function onFriendToggle() {

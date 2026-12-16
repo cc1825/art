@@ -302,12 +302,18 @@ export function createStarFriend(camera) {
     time += dt;
     moveMix += ((isMoving ? 1 : 0) - moveMix) * Math.min(1, dt * 5);
 
-    // 카메라 시야 기준 오른쪽 위 구석 (줌 FOV 에도 맞춘다)
+    // 카메라 시야 기준 위치 (줌 FOV 에도 맞춘다)
+    //  모바일(세로 화면 <=768px): 상단 미니맵·HUD·하단 버튼·조이스틱을 모두 피해 오른쪽 중단에 작게 띄운다.
+    const narrow = window.innerWidth <= 768 || camera.aspect < 0.72;
+    const mapHidden = document.body.classList.contains('map-hidden');
     const dist = 1.4;
     const halfH = Math.tan(camera.fov * D2R / 2) * dist;
     const halfW = halfH * Math.max(0.5, camera.aspect);
-    const tx = halfW * 0.47 + Math.sin(time * 0.8) * 0.025;
-    const ty = halfH * 0.36 + Math.sin(time * 1.9) * 0.035 + moveMix * 0.02;
+    // 모바일에서 미니맵을 접으면(map-hidden) 우상단 빈 자리로 더 올라가 크게 보인다
+    const ndcX = narrow ? (mapHidden ? 0.52 : 0.50) : 0.47;
+    const ndcY = narrow ? (mapHidden ? 0.18 : 0.02) : 0.36;
+    const tx = halfW * ndcX + Math.sin(time * 0.8) * (narrow ? 0.01 : 0.025);
+    const ty = halfH * ndcY + Math.sin(time * 1.9) * (narrow ? 0.016 : 0.035) + moveMix * 0.02;
     const tz = -dist;
     // 부드럽게 따라오기 (스프링 감쇠)
     const k = 1 - Math.exp(-dt * 6);
@@ -315,6 +321,10 @@ export function createStarFriend(camera) {
     pos.y += (ty - pos.y) * k;
     pos.z += (tz - pos.z) * k;
     root.position.copy(pos);
+    // 크기: 모바일에서는 화면을 가리지 않도록 작게 (데스크톱 0.27)
+    const scTo = narrow ? (mapHidden ? 0.105 : 0.09) : 0.27;
+    const cs = model.scale.x + (scTo - model.scale.x) * Math.min(1, dt * 6);
+    model.scale.setScalar(cs);
     root.rotation.y = -0.42 + Math.sin(time * 0.6) * 0.14 + moveMix * 0.06;
     root.rotation.x = 0.06 + Math.sin(time * 1.1) * 0.03;
     root.rotation.z = Math.sin(time * 0.9) * 0.05;
@@ -369,8 +379,13 @@ export function createStarFriend(camera) {
         tmpV.project(camera);
         const sx = (tmpV.x * 0.5 + 0.5) * window.innerWidth;
         const sy = (-tmpV.y * 0.5 + 0.5) * window.innerHeight;
-        const bx = Math.max(150, Math.min(window.innerWidth - 150, sx - 30));
-        const by = Math.max(96, sy - 26);
+        const narrowB = window.innerWidth <= 768;
+        const halfBubble = narrowB ? Math.min(125, window.innerWidth * 0.3) : 150;
+        const bx = Math.max(halfBubble, Math.min(window.innerWidth - halfBubble, sx - (narrowB ? 20 : 30)));
+        // 말풍선이 별빛 친구 얼굴을 가리지 않도록 친구 머리 위에 띄운다 (모바일에선 상단 HUD 아래로).
+        const bh = bubble.offsetHeight || 54;
+        const radius = narrowB ? (document.body.classList.contains('map-hidden') ? 72 : 58) : 118;
+        const by = Math.max(narrowB ? 200 : 96, sy - radius - bh);
         bubble.style.left = `${Math.round(bx)}px`;
         bubble.style.top = `${Math.round(by)}px`;
       }
@@ -387,6 +402,19 @@ export function createStarFriend(camera) {
       camera.updateMatrixWorld(true);
       tmpV.copy(pos); camera.localToWorld(tmpV); tmpV.project(camera);
       return { x: (tmpV.x * 0.5 + 0.5) * window.innerWidth, y: (-tmpV.y * 0.5 + 0.5) * window.innerHeight };
+    },
+    get screenRect() {
+      camera.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const xs = [], ys = [];
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+        tmpV.set(x, y, z).project(camera);
+        xs.push((tmpV.x * 0.5 + 0.5) * window.innerWidth);
+        ys.push((-tmpV.y * 0.5 + 0.5) * window.innerHeight);
+      }
+      const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+      return { left: Math.round(left), right: Math.round(right), top: Math.round(top), bottom: Math.round(bottom),
+        w: Math.round(right - left), h: Math.round(bottom - top) };
     }
   };
 }

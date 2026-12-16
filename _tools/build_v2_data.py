@@ -544,7 +544,9 @@ SUITES = [
             'palette': {'wall': '#dfe7e2', 'wall2': '#d7e0da', 'floor': '#cfccc4', 'floor2': '#bcb8ae', 'trim': '#eef1ef', 'ceiling': '#f6f8f7'},
             'theme': 'pavilion', 'lightTemp': 'sunny',
             'artworks': ['poppies', 'water-lilies', 'irises', 'almond-blossom', 'van-gogh-irises'],
-            'flowerBeds': [{'pos': [-6.8, 3.0], 'size': [2.6, 1.4]}, {'pos': [6.8, 3.0], 'size': [2.6, 1.4]}],
+            'flowerBeds': [{'pos': [-4.2, 2.6], 'size': [2.0, 1.2]}, {'pos': [4.2, 2.6], 'size': [2.0, 1.2]}],
+            'partition': {'width': 11.6, 'height': 5.2},
+            'glassDoorW': 2.6, 'glassDoorH': 3.0,
             'benches': [{'pos': [0, 3.4], 'rotYDeg': 180, 'len': 3.4, 'label': '온실 벤치', 'view': '천창 빛과 꽃 특별전'}],
             'exhibition': {'title': '🌸 비밀 꽃 온실', 'note': '꽃을 사랑한 화가들의 비밀 정원'},
             'line': '비밀 꽃 온실! 꽃들의 비밀을 다 찾으면 유리문이 열려!'
@@ -554,6 +556,7 @@ SUITES = [
             'palette': {'wall': '#f3e6ea', 'wall2': '#ecd9df', 'floor': '#d8c8c4', 'floor2': '#c6b4b0', 'trim': '#e6c9d2', 'ceiling': '#fbf3f5'},
             'theme': 'flowerhall', 'lightTemp': 'gallery-pink',
             'artworks': ['renoir-vase', 'rousseau-ivy', 'chagall-lovers', 'xie-dance', 'wu-128'],
+            'backFlowerBeds': [{'pos': [-7.2, -8.6], 'size': [2.2, 1.3]}, {'pos': [7.2, -8.6], 'size': [2.2, 1.3]}],
             'benches': [{'pos': [0, -9.0], 'rotYDeg': 0, 'len': 3.2, 'label': '꽃 거장 벤치', 'view': '더지 미술관 《花花世界》'}],
             'line': '세계 꽃 거장전에 온 걸 환영해! 다섯 나라의 꽃 그림이 모여 있어!'
         }
@@ -600,6 +603,52 @@ def place_artworks(room_key, ids, W, D, front, preset):
         out.append({'art': aid, 'wall': wall, 'u': u, 'v': v, 'height': round(h, 2), 'style': style})
     return out
 
+# 정면 벽 중앙에 대표 작품, 비밀 문은 한쪽 옆에 아담하게(1~4관). 5관 온실은 중앙 가벽 정면에 그림.
+FRONT_SPECS = {
+    'sapphire': [
+        ('mona-lisa', 'Wall-1', 0.5, 0.5, 2.8),
+        ('school-of-athens', 'Wall-1', 0.255, 0.5, 2.2),
+        ('primavera', 'Wall-3', 0.30, 0.5, 2.3),
+        ('birth-of-venus', 'Wall-3', 0.72, 0.5, 2.3),
+        ('girl-pearl', 'Wall-2', 0.50, 0.5, 2.3),
+    ],
+    'ruby': [
+        ('star', 'Wall-1', 0.5, 0.5, 2.5),
+        ('luncheon', 'Wall-1', 0.252, 0.5, 2.15),
+        ('galette', 'Wall-3', 0.30, 0.5, 2.3),
+        ('milkmaid', 'Wall-3', 0.72, 0.5, 2.3),
+        ('nightwatch', 'Wall-2', 0.50, 0.5, 2.3),
+    ],
+    'emerald': [
+        ('great-wave', 'Wall-1', 0.5, 0.5, 2.6),
+        ('zhao-yuan', 'Wall-1', 0.216, 0.5, 2.8),
+        ('yan-clouds', 'Wall-1', 0.711, 0.5, 2.8),
+        ('crows', 'Wall-3', 0.50, 0.5, 2.8),
+        ('impression-sunrise', 'Wall-2', 0.50, 0.5, 2.8),
+    ],
+    'amethyst': [
+        ('dance', 'Wall-1', 0.5, 0.5, 2.55),
+        ('broadway', 'Wall-1', 0.256, 0.5, 2.1),
+        ('composition7', 'Wall-3', 0.30, 0.5, 2.2),
+        ('three-musicians', 'Wall-3', 0.72, 0.5, 2.2),
+        ('joy-of-life', 'Wall-2', 0.50, 0.5, 2.2),
+    ],
+    'topaz': [
+        ('poppies', 'Wall-1', 0.5, 0.5, 2.5),
+        ('water-lilies', 'Wall-1', 0.316, 0.5, 2.0),
+        ('van-gogh-irises', 'Wall-1', 0.689, 0.5, 2.0),
+        ('irises', 'Wall-3', 0.50, 0.5, 2.0),
+        ('almond-blossom', 'Wall-2', 0.50, 0.5, 2.0),
+    ],
+}
+
+def front_spec_artworks(room_key, ids, W, D, preset):
+    style = {'sapphire': 'gold', 'ruby': 'dark', 'emerald': 'scroll', 'amethyst': 'thin', 'topaz': 'white'}[room_key]
+    out = []
+    for aid, wall, u, v, h in FRONT_SPECS[room_key]:
+        out.append({'art': aid, 'wall': wall, 'u': u, 'v': v, 'height': round(h, 2), 'style': style})
+    return out
+
 slots = []
 for s in SUITES:
     W = s['width']; H = s['height']; fd = s['frontDepth']; bd = s['backDepth']; D = fd + bd
@@ -614,14 +663,22 @@ for s in SUITES:
         'doorType': s['doorType'],
         'lightTemp': s['front']['lightTemp'],
         'backLightTemp': s['back']['lightTemp'],
-        'artworks': place_artworks(s['id'], s['front']['artworks'], W, fd, True, s['preset']),
+        'artworks': front_spec_artworks(s['id'], s['front']['artworks'], W, fd, s['preset']),
         'backArtworks': place_artworks(s['id'], s['back']['artworks'], W, bd, False, s['preset']),
         'benches': s['front'].get('benches', []),
         'backBenches': s['back'].get('benches', []),
     }
-    for k in ('window', 'platform', 'plinths', 'flowerBeds', 'exhibition', 'partitions'):
+    if s['id'] != 'topaz':
+        # 1~4관: 비밀 문은 정면 벽 오른쪽 옆에 아담하게(2.2m × 2.5m)
+        front_room['doorW'] = 2.2
+        front_room['doorH'] = 2.5
+        front_room['doorX'] = round(W / 2 - 2.0, 2)
+    for k in ('window', 'platform', 'plinths', 'flowerBeds', 'exhibition', 'partitions',
+              'partition', 'glassDoorW', 'glassDoorH'):
         if k in s['front']:
             front_room[k] = s['front'][k]
+    if 'backFlowerBeds' in s['back']:
+        front_room['backFlowerBeds'] = s['back']['backFlowerBeds']
     slots.append({
         'id': s['id'], 'index': s['index'], 'name': s['name'], 'shortName': s['shortName'],
         'hall': s['hall'], 'gem': s['gem'], 'gemName': HALLS[s['hall']]['name'], 'gemColor': HALLS[s['hall']]['color'],

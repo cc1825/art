@@ -1,0 +1,16 @@
+{
+  "name": "이야기 미술관",
+  "short_name": "이야기 미술관",
+  "description": "5관 × 2실, 열 개의 방과 다섯 개의 비밀 문이 있는 어린이 상상력 기획 전시 미술관",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0d10",
+  "theme_color": "#0b0d10",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
