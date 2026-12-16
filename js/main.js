@@ -9,6 +9,8 @@ import { Minimap } from './minimap.js';
 import { createUI } from './ui.js';
 import { createProgress } from './progress.js';
 import { createStarFriend } from './friend.js';
+import { createCandyAvatar } from './avatar.js';
+import { createFlight } from './flight.js';
 import { createFountainFX } from './fountain.js';
 import { LivingManager } from './living.js';
 import { SECRET_DOOR_W } from './doors.js';
@@ -31,7 +33,7 @@ scene.fog = new THREE.Fog(0xdfe6ea, 55, 150);
 const camera = new THREE.PerspectiveCamera(FOV.base, window.innerWidth / window.innerHeight, 0.08, 420);
 scene.add(camera);   // 별빛 친구를 카메라 자식으로 달기 위해
 
-let layout, artData, deps, player, minimap, ui, imgLoader, progress, friend, fountainFX, living;
+let layout, artData, deps, player, minimap, ui, imgLoader, progress, friend, fountainFX, living, avatar, flight;
 const zoneArt = {};          // zoneId -> [artId]
 const frameByArt = {};       // artId -> [frame]
 const zoneState = {};        // zoneId -> idle|loading|loaded
@@ -105,6 +107,10 @@ async function boot() {
   // 별빛 친구
   friend = createStarFriend(camera);
   friend.setEnabled(progress.state.friendOn !== false);
+
+  // 은서(Candy) 3D 캐릭터 — 3인칭으로 걷고, 벤치에 앉고, 별빛 친구 등에 올라탄다
+  avatar = createCandyAvatar(scene);
+  avatar.setVisible(true);
 
   // 로컬 좌표 영역 → 월드 좌표
   layout.slots.forEach((s) => { slotById[s.id] = slotTransform(s); });
@@ -191,6 +197,8 @@ async function boot() {
   player.obstacles = collectObstacles(layout);
   player.onStandUp = () => ui.hideSitCard();
   player.isWalkable = (x, z) => walkableAt(x, z);
+  player.cameraClear = (x, z) => insideMuseum(x, z);
+  player.view = 'third';
 
   minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId, worldPt) => goToZone(zoneId, true, worldPt), deps.surroundings);
 
@@ -206,6 +214,14 @@ async function boot() {
     }
   });
   ui.updateHud();
+
+  // 별빛 친구 탑승 비행
+  flight = createFlight({
+    player, camera, friend, avatar, input, ui,
+    flyableAt: (x, z) => insideMuseum(x, z)
+  });
+  flight.onStateChange = () => { updateTopButtons(); syncAvatarVisibility(); };
+  updateTopButtons();
 
   wireInput(pickables);
   wireButtons();
@@ -245,6 +261,7 @@ async function boot() {
       lights: deps.lights.length
     }),
     teleport(zoneId, lx, lz, yawDeg = 0) {
+      if (flight && flight.on) flight.reset(true);
       const z = deps.zones[zoneId];
       const base = (z && z.slotId) || zoneId;
       const tf = base === 'rotunda' ? { x: 0, z: 0, rotY: 0 } : slotById[base];
@@ -265,6 +282,7 @@ async function boot() {
       currentZoneShown = zoneId;
     },
     teleportLocal(slotId, lx, lz, yawDeg = 0) {
+      if (flight && flight.on) flight.reset(true);
       const zInfo = deps.zones[slotId];
       const base = (zInfo && zInfo.slotId) || slotId.replace(/-b$/, '');
       const tf = slotById[base];
@@ -281,6 +299,12 @@ async function boot() {
     },
     layout, artData, deps, player, ui, progress,
     get friend() { return friend; },
+    get avatar() { return avatar; },
+    get flight() { return flight; },
+    get view() { return player ? player.view : 'third'; },
+    get alt() { return flight ? flight.alt : 0; },
+    setView, fly: () => onFlyToggle(), land: () => flight && flight.land(),
+    setAlt(v) { if (flight) { flight.pressUp(!!(v > 0 && v > flight.alt)); flight.pressDown(!!(v > 0 && v < flight.alt)); } },
     get fountain() { return fountainFX; },
     get doors() { return deps.doors; },
     get livingFx() { return living; },
@@ -363,10 +387,12 @@ function walkableAt(x, z) {
       if (!inside) return false;
     }
   }
-  for (const a of deps.areas) if (pointIn(a, x, z)) {
-    // 경계벽 판정은 "해당 슬롯 로컬"에서
-    break;
-  }
+  return insideMuseum(x, z);
+}
+
+// 영역(방·복도·정원) 안이고, 닫힌 비밀 문벽을 통과하지 않는가 — 가구(장애물)는 무시한다.
+// 3인칭 카메라와 비행(공중)이 함께 쓰는 기본 경계 판정이다.
+function insideMuseum(x, z) {
   let inArea = false;
   for (const a of deps.areas) { if (pointIn(a, x, z)) { inArea = true; break; } }
   if (!inArea) return false;
@@ -728,6 +754,7 @@ function goToZone(zoneId, warp, worldPt) {
   if (!z) return;
   ui.close();
   if (!zoneUnlocked(zoneId)) return;
+  if (warp && flight && flight.on) flight.reset(true);
   let target;
   if (warp && worldPt && player.isWalkable(worldPt.x, worldPt.z)) {
     target = [worldPt.x, worldPt.z];
@@ -899,6 +926,8 @@ function openArtInPlace(entry) {
 
 // 벤치 클릭 → 중앙·복도 우회 없이 현재 자리에서 벤치까지 곧바로 걸어가 앉는다
 function sitDown(seat) {
+  // 비행 중이었다면 먼저 착지한 뒤 걸어가 앉는다
+  if (flight && flight.on) { flight.land(() => sitDown(seat)); return; }
   ensureZone(seat.zoneId);
   if (ui.close) ui.close();
   if (player.mode === 'seated') {
@@ -916,6 +945,8 @@ function sitDown(seat) {
 }
 
 function doSit(seat) {
+  // 비행 중이었다면 먼저 착지한다 (미니맵·내부 호출 포함 모든 경로)
+  if (flight && flight.on) { flight.land(() => doSit(seat)); return; }
   player.sit(seat);
   const z = deps.zones[seat.zoneId];
   ui.showSitCard(`${seat.label} · ${z ? z.name : ''}`, seat.view || '');
@@ -942,6 +973,81 @@ function wireButtons() {
   if (livingBtn) livingBtn.addEventListener('click', () => onLivingToggle());
   const wishBtn = document.getElementById('btn-wish');
   if (wishBtn) wishBtn.addEventListener('click', () => onFountainOpen());
+  // 시점 토글(은서 3인칭 ↔ 1인칭)
+  const viewBtn = document.getElementById('btn-view');
+  if (viewBtn) viewBtn.addEventListener('click', () => setView(player.view === 'third' ? 'first' : 'third'));
+  // 별빛 타기 ↔ 내리기
+  const flyBtn = document.getElementById('btn-fly');
+  if (flyBtn) flyBtn.addEventListener('click', () => onFlyToggle());
+  // 비행 높이 ▲▼ (누르고 있는 동안 상승·하강)
+  const hold = (id, fn) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+      fn(true);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => el.addEventListener(t, () => fn(false)));
+  };
+  hold('fly-up', (v) => flight && flight.pressUp(v));
+  hold('fly-down', (v) => flight && flight.pressDown(v));
+}
+
+/* ── 시점(은서 3인칭 ↔ 1인칭) · 별빛 타기 HUD ── */
+function syncAvatarVisibility() {
+  if (!avatar) return;
+  const show = player.view === 'third' || (flight && flight.on);
+  avatar.setVisible(show);
+}
+
+function setView(v) {
+  if (flight && flight.on && v === 'first') {
+    ui.toast('비행 중에는 은서 시점으로 보여요 · 🚶 내린 뒤 1인칭으로 바꿀 수 있어요');
+    return;
+  }
+  player.view = v === 'first' ? 'first' : 'third';
+  syncAvatarVisibility();
+  player.applyCamera();
+  updateTopButtons();
+  ui.toast(player.view === 'third' ? '👧 은서 시점 · 은서가 앞서 걸어요' : '👁️ 1인칭 · 은서 눈으로 구경해요');
+}
+
+function updateTopButtons() {
+  const vb = document.getElementById('btn-view');
+  if (vb) {
+    const third = player && player.view === 'third';
+    vb.textContent = third ? '👧 은서 시점' : '👁️ 1인칭';
+    vb.classList.toggle('on', third);
+    vb.setAttribute('aria-pressed', String(third));
+  }
+  const fb = document.getElementById('btn-fly');
+  if (fb) {
+    const on = !!(flight && flight.on);
+    fb.textContent = on ? '🚶 내리기' : '🪽 별빛 타기';
+    fb.classList.toggle('on', on);
+    fb.setAttribute('aria-pressed', String(on));
+  }
+  const pad = document.getElementById('fly-pad');
+  if (pad) {
+    pad.classList.toggle('hidden', !(flight && flight.on));
+    pad.setAttribute('aria-hidden', String(!(flight && flight.on)));
+  }
+  document.body.classList.toggle('flying', !!(flight && flight.on));
+}
+
+function onFlyToggle() {
+  if (!flight) return;
+  if (flight.on) { flight.land(); return; }
+  if (progress.state.friendOn === false) {
+    progress.setFriendOn(true);
+    friend.setEnabled(true);
+    ui.updateHud();
+  }
+  if (ui.close) ui.close();
+  if (!flight.enter()) ui.toast('지금은 탈 수 없어요');
+  syncAvatarVisibility();
+  updateTopButtons();
 }
 
 // 현위치 칩(#zone-badge)을 누르면 미니맵 접기/펼치기 토글 (모바일에서 별빛 친구가 우상단을 시원하게 쓸 수 있게)
@@ -966,6 +1072,8 @@ function wireMinimapToggle() {
 }
 
 function onFriendToggle() {
+  // 비행 중에 친구를 끄면 탈것이 사라지므로, 먼저 내린 뒤 토글한다
+  if (flight && flight.on) { flight.land(() => onFriendToggle()); return; }
   const on = !(progress.state.friendOn !== false);
   progress.setFriendOn(on);
   friend.setEnabled(on);
@@ -1020,6 +1128,33 @@ function onResize() {
   camera.updateProjectionMatrix();
 }
 
+/* ── 은서 캐릭터 갱신 (걷기·앉기·비행 자세) ────────────── */
+let avatarPrev = null;
+let avatarSpeed = 0;
+
+function updateAvatar(dt) {
+  if (!avatar) return;
+  if (!avatarPrev) avatarPrev = { x: player.pos.x, z: player.pos.z };
+  const dx = player.pos.x - avatarPrev.x, dz = player.pos.z - avatarPrev.z;
+  const inst = Math.hypot(dx, dz) / Math.max(dt, 1e-4);
+  avatarSpeed += (inst - avatarSpeed) * Math.min(1, dt * 8);
+  avatarPrev.x = player.pos.x; avatarPrev.z = player.pos.z;
+  let moveYaw = null;
+  if (inst > 0.3) moveYaw = Math.atan2(-dx, -dz);
+
+  let y = 0;
+  let pose = 'walk';
+  if (flight && flight.on) { y = flight.avatarY; pose = 'ride'; }
+  else if (player.mode === 'seated' && player.seatInfo) { y = avatar.seatY(player.seatInfo.seatPos.y); pose = 'sit'; }
+
+  avatar.update(dt, {
+    x: player.pos.x, z: player.pos.z, y,
+    yaw: player.yaw,
+    speed: Math.min(8, avatarSpeed),
+    moveYaw, pose, groundY: 0
+  });
+}
+
 /* ── 루프 ─────────────────────────────────────────────── */
 let last = performance.now();
 let hudTimer = 0;
@@ -1034,7 +1169,9 @@ function animate() {
   clockT += dt;
 
   if (controls) controls.update(dt);
+  if (flight && flight.on) flight.update(dt);
   player.update(dt, input);
+  updateAvatar(dt);
 
   // 조명 리깅
   for (const l of deps.lights) {
@@ -1056,7 +1193,8 @@ function animate() {
 
   // 별빛 친구
   if (friend) {
-    const moving = (input.forward || input.back || input.left || input.right) || player.mode === 'auto';
+    const moving = (input.forward || input.back || input.left || input.right) || player.mode === 'auto'
+      || (flight && flight.on && (flight.state.mode === 'rise' || Math.hypot(flight.state.vx, flight.state.vz) > 0.6));
     friend.update(dt, camera, moving);
   }
 
@@ -1074,7 +1212,7 @@ function animate() {
   // 그림 근처를 지나가면 별빛 친구가 호기심 질문을 던진다
   if (now - lastFriendCheck > 500) {
     lastFriendCheck = now;
-    if (friend && friend.enabled && !friend.saying && player.mode !== 'seated') {
+    if (friend && friend.enabled && !friend.saying && player.mode !== 'seated' && !(flight && flight.on)) {
       const zid = player.zoneId();
       if (zid && zid !== 'rotunda' && zid !== 'garden') {
         let nearest = null, nd = 99;

@@ -68,6 +68,23 @@ html, body {
 #btn-look:hover { background: rgba(30, 36, 44, .9); border-color: rgba(217, 178, 113, .5); }
 #btn-look[aria-pressed="true"] { color: #241a09; background: var(--gold); border-color: transparent; font-weight: 700; }
 body.touch #btn-look { display: none; }
+body.touch #btn-look { display: none; }
+
+/* ── 비행 높이 ▲▼ (탑승 중에만) ──────── */
+#fly-pad {
+  position: fixed; right: 16px; bottom: max(96px, calc(env(safe-area-inset-bottom) + 88px));
+  z-index: 14; display: flex; flex-direction: column; gap: 8px;
+}
+#fly-pad.hidden { display: none; }
+#fly-pad button {
+  width: 48px; height: 48px; border-radius: 50%;
+  font-family: var(--sans); font-size: 15px; line-height: 1; color: var(--paper);
+  background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: blur(10px); box-shadow: var(--shadow);
+  cursor: pointer; touch-action: none; appearance: none; -webkit-appearance: none;
+}
+#fly-pad button:active { background: var(--gold); color: #241a09; transform: scale(.95); }
+body.flying #crosshair { display: none; }
 #zone-badge b { font-size: 12.5px; color: var(--gold); }
 #zone-badge span { font-size: 10px; opacity: .65; }
 
@@ -528,6 +545,10 @@ body.touch #btn-look { display: none; }
 .fountain-msg { margin-top: 10px; font-size: 12.5px; color: #ffe7ad; }
 
 /* v2 반응형 보정 */
+@media (max-width: 1100px) {
+  .pill { font-size: 10px; padding: 6px 9px; }
+}
+
 @media (max-width: 760px) {
   #hud-stats { font-size: 11px; padding: 5px 9px; }
   .pill { font-size: 10px; padding: 6px 8px; }
@@ -553,27 +574,27 @@ body.touch #btn-look { display: none; }
   .hud-right { display: contents; }
   #hud-stats { grid-column: 2; grid-row: 1; justify-self: end; font-size: 10.5px; padding: 4px 9px; gap: 6px; }
   #hud-stats b { font-size: 12px; }
-  .hud-pills { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: nowrap; gap: 4px; justify-content: stretch; }
-  .hud-pills .pill { flex: 1 1 0; min-width: 0; text-align: center; font-size: 10px; padding: 6px 4px; overflow: hidden; text-overflow: ellipsis; }
+  .hud-pills { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .hud-pills .pill { flex: none; min-width: 0; text-align: center; font-size: 10px; padding: 6px 3px; overflow: hidden; text-overflow: ellipsis; }
   .hud-pills #btn-look { display: none; }
   #zone-badge {
-    position: fixed; left: 8px; top: calc(env(safe-area-inset-top) + 78px);
+    position: fixed; left: 8px; top: calc(env(safe-area-inset-top) + 100px);
     max-width: calc(100vw - 156px); padding: 5px 22px 5px 9px; border-radius: 10px; z-index: 12;
   }
   #zone-badge .zone-chev { right: 7px; font-size: 9px; }
   body.map-hidden #banner {
-    top: calc(env(safe-area-inset-top) + 116px); left: 8px; right: auto; transform: none;
+    top: calc(env(safe-area-inset-top) + 138px); left: 8px; right: auto; transform: none;
     text-align: left; max-width: calc(100vw - 160px);
   }
   #zone-badge b { font-size: 11.5px; }
   #zone-badge span { font-size: 8.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #minimap-wrap {
-    position: fixed; top: calc(env(safe-area-inset-top) + 78px); right: 8px;
+    position: fixed; top: calc(env(safe-area-inset-top) + 100px); right: 8px;
     width: 126px; padding: 5px 5px 3px; border-radius: 11px; z-index: 11;
   }
   #minimap { height: 90px; }
   .map-caption { font-size: 7px; padding-top: 2px; }
-  #banner { top: calc(env(safe-area-inset-top) + 202px); max-width: 86vw; padding: 7px 12px; }
+  #banner { top: calc(env(safe-area-inset-top) + 224px); max-width: 86vw; padding: 7px 12px; }
   #hint, #hint-touch, body.touch #hint-touch { display: none !important; }
   #hud-bottom {
     left: 6px; right: 6px; bottom: max(8px, env(safe-area-inset-bottom));
@@ -585,6 +606,8 @@ body.touch #btn-look { display: none; }
   }
   #hud-bottom #btn-help { flex: 0 0 30px; padding: 8px 0; }
   #joystick { left: 14px; bottom: calc(62px + env(safe-area-inset-bottom)); width: 116px; height: 116px; }
+  #fly-pad { right: 12px; bottom: calc(108px + env(safe-area-inset-bottom)); }
+  #fly-pad button { width: 44px; height: 44px; font-size: 14px; }
   #sit-card { bottom: calc(58px + env(safe-area-inset-bottom)); }
   #toast { bottom: calc(62px + env(safe-area-inset-bottom)); }
   #friend-bubble { font-size: 11.5px; max-width: 56vw; padding: 9px 12px; }

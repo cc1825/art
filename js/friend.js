@@ -277,6 +277,47 @@ export function createStarFriend(camera) {
   const bubble = document.getElementById('friend-bubble');
   const tmpV = new THREE.Vector3();
 
+  // ── 탑승(탈것) 모드 ─────────────────────────────────
+  //  root 는 원래 camera 의 자식(화면에 붙은 도슨트). 탑승하면 scene 으로 옮겨
+  //  월드 좌표에서 은서를 태우고, 내리면 다시 camera 로 돌아간다.
+  const scene = camera.parent || camera;   // main 에서 scene.add(camera) 했으므로 parent 가 scene
+  let mounted = false;
+  let mountScale = 1.1;
+  let mountPose = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, pitch: 0 };
+  let blendT = 1;                          // 0 → 1 : 카메라 자리에서 탈것 자리로 날아와 앉는다
+  const blendFrom = new THREE.Vector3();
+  let yawFrom = 0;
+
+  function setMounted(on) {
+    const want = !!on;
+    if (want === mounted) return;
+    if (want) {
+      camera.updateMatrixWorld(true);
+      root.updateMatrixWorld(true);
+      root.getWorldPosition(blendFrom);
+      yawFrom = root.rotation.y;
+      blendT = 0;
+      mounted = true;
+      if (scene && scene !== camera) scene.attach(root);
+    } else {
+      mounted = false;
+      if (camera) camera.attach(root);
+      pos.set(0.8, 0.45, -1.35);
+      root.rotation.set(0.06, -0.42, 0);
+      root.position.copy(pos);
+      model.scale.setScalar(0.27);
+      blendT = 1;
+    }
+  }
+
+  function setMountPose(p) {
+    if (!p) return;
+    mountPose.x = p.x; mountPose.y = p.y; mountPose.z = p.z;
+    mountPose.yaw = p.yaw || 0;
+    mountPose.roll = p.roll || 0;
+    mountPose.pitch = p.pitch || 0;
+  }
+
   function say(text, ms = 5200) {
     if (!enabled || !text) return;
     sayText = text;
@@ -302,35 +343,56 @@ export function createStarFriend(camera) {
     time += dt;
     moveMix += ((isMoving ? 1 : 0) - moveMix) * Math.min(1, dt * 5);
 
-    // 카메라 시야 기준 위치 (줌 FOV 에도 맞춘다)
-    //  모바일(세로 화면 <=768px): 상단 미니맵·HUD·하단 버튼·조이스틱을 모두 피해 오른쪽 중단에 작게 띄운다.
     const narrow = window.innerWidth <= 768 || camera.aspect < 0.72;
     const mapHidden = document.body.classList.contains('map-hidden');
-    const dist = 1.4;
-    const halfH = Math.tan(camera.fov * D2R / 2) * dist;
-    const halfW = halfH * Math.max(0.5, camera.aspect);
-    // 모바일에서 미니맵을 접으면(map-hidden) 우상단 빈 자리로 더 올라가 크게 보인다
-    const ndcX = narrow ? (mapHidden ? 0.52 : 0.50) : 0.47;
-    const ndcY = narrow ? (mapHidden ? 0.18 : 0.02) : 0.36;
-    const tx = halfW * ndcX + Math.sin(time * 0.8) * (narrow ? 0.01 : 0.025);
-    const ty = halfH * ndcY + Math.sin(time * 1.9) * (narrow ? 0.016 : 0.035) + moveMix * 0.02;
-    const tz = -dist;
-    // 부드럽게 따라오기 (스프링 감쇠)
-    const k = 1 - Math.exp(-dt * 6);
-    pos.x += (tx - pos.x) * k;
-    pos.y += (ty - pos.y) * k;
-    pos.z += (tz - pos.z) * k;
-    root.position.copy(pos);
-    // 크기: 모바일에서는 화면을 가리지 않도록 작게 (데스크톱 0.27)
-    const scTo = narrow ? (mapHidden ? 0.105 : 0.09) : 0.27;
-    const cs = model.scale.x + (scTo - model.scale.x) * Math.min(1, dt * 6);
-    model.scale.setScalar(cs);
-    root.rotation.y = -0.42 + Math.sin(time * 0.6) * 0.14 + moveMix * 0.06;
-    root.rotation.x = 0.06 + Math.sin(time * 1.1) * 0.03;
-    root.rotation.z = Math.sin(time * 0.9) * 0.05;
 
-    // 팔랑이는 날개
-    const flap = Math.sin(time * (7.5 + moveMix * 2.5)) * (0.42 + moveMix * 0.14);
+    if (mounted) {
+      // ── 탑승: 은서를 태우고 월드 좌표를 따라간다 ──
+      blendT = Math.min(1, blendT + dt * 3.0);
+      const e = 1 - Math.pow(1 - blendT, 3);            // easeOutCubic
+      const px = mountPose.x, py = mountPose.y, pz = mountPose.z;
+      root.position.set(
+        blendFrom.x + (px - blendFrom.x) * e,
+        blendFrom.y + (py - blendFrom.y) * e,
+        blendFrom.z + (pz - blendFrom.z) * e
+      );
+      const wantYaw = mountPose.yaw + Math.PI;          // 모델의 얼굴은 로컬 +z
+      let d = ((wantYaw - yawFrom + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      root.rotation.y = yawFrom + d * e;
+      root.rotation.x = mountPose.pitch * 0.5;
+      root.rotation.z = mountPose.roll;
+      const cs = model.scale.x + (mountScale - model.scale.x) * Math.min(1, dt * 3.2);
+      model.scale.setScalar(cs);
+    } else {
+      // 카메라 시야 기준 위치 (줌 FOV 에도 맞춘다)
+      //  모바일(세로 화면 <=768px): 상단 미니맵·HUD·하단 버튼·조이스틱을 모두 피해 오른쪽 중단에 작게 띄운다.
+      const dist = 1.4;
+      const halfH = Math.tan(camera.fov * D2R / 2) * dist;
+      const halfW = halfH * Math.max(0.5, camera.aspect);
+      // 모바일에서 미니맵을 접으면(map-hidden) 우상단 빈 자리로 더 올라가 크게 보인다
+      const ndcX = narrow ? (mapHidden ? 0.52 : 0.50) : 0.47;
+      const ndcY = narrow ? (mapHidden ? 0.18 : 0.02) : 0.36;
+      const tx = halfW * ndcX + Math.sin(time * 0.8) * (narrow ? 0.01 : 0.025);
+      const ty = halfH * ndcY + Math.sin(time * 1.9) * (narrow ? 0.016 : 0.035) + moveMix * 0.02;
+      const tz = -dist;
+      // 부드럽게 따라오기 (스프링 감쇠)
+      const k = 1 - Math.exp(-dt * 6);
+      pos.x += (tx - pos.x) * k;
+      pos.y += (ty - pos.y) * k;
+      pos.z += (tz - pos.z) * k;
+      root.position.copy(pos);
+      // 크기: 모바일에서는 화면을 가리지 않도록 작게 (데스크톱 0.27)
+      const scTo = narrow ? (mapHidden ? 0.105 : 0.09) : 0.27;
+      const cs = model.scale.x + (scTo - model.scale.x) * Math.min(1, dt * 6);
+      model.scale.setScalar(cs);
+      root.rotation.y = -0.42 + Math.sin(time * 0.6) * 0.14 + moveMix * 0.06;
+      root.rotation.x = 0.06 + Math.sin(time * 1.1) * 0.03;
+      root.rotation.z = Math.sin(time * 0.9) * 0.05;
+    }
+
+    // 팔랑이는 날개 (탑승 중에는 힘차게 크게)
+    const flapAmp = mounted ? 0.55 : 0.42 + moveMix * 0.14;
+    const flap = Math.sin(time * (mounted ? 11.5 : (7.5 + moveMix * 2.5))) * flapAmp;
     for (const w of wings) {
       // 오른쪽(+1): 위아래로 크게, 왼쪽(-1): 대칭
       w.flap.rotation.z = w.side * (0.12 + flap * 0.55);
@@ -374,8 +436,8 @@ export function createStarFriend(camera) {
         bubble.classList.add('hidden');
       } else {
         camera.updateMatrixWorld(true);
-        tmpV.copy(pos);
-        camera.localToWorld(tmpV);
+        if (mounted) root.getWorldPosition(tmpV);
+        else { tmpV.copy(pos); camera.localToWorld(tmpV); }
         tmpV.project(camera);
         const sx = (tmpV.x * 0.5 + 0.5) * window.innerWidth;
         const sy = (-tmpV.y * 0.5 + 0.5) * window.innerHeight;
@@ -396,6 +458,10 @@ export function createStarFriend(camera) {
   return {
     root, model, wings, tail: segs, bubble,
     update, say, celebrate, setEnabled,
+    setMounted, setMountPose,
+    set mountScale(v) { mountScale = v; },
+    get mountScale() { return mountScale; },
+    get mounted() { return mounted; },
     get enabled() { return enabled; },
     get saying() { return sayText && performance.now() < sayUntil; },
     get screenPos() {

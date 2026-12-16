@@ -27,7 +27,7 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
 
   const state = { fov: FOV.base, fovTarget: FOV.base, locked: false, hoverT: 0 };
   const pending = { x: 0, y: 0 };                       // 아직 적용하지 않은 시선 회전량(rad) — 관성 꼬리
-  const keyMove = { forward: false, back: false, left: false, right: false, run: false };
+  const keyMove = { forward: false, back: false, left: false, right: false, run: false, up: false, down: false };
   const stick = { x: 0, y: 0, active: false };
 
   camera.fov = FOV.base;
@@ -43,6 +43,8 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
     input.left = !blocked && (keyMove.left || sx < -JOY_DEAD);
     input.right = !blocked && (keyMove.right || sx > JOY_DEAD);
     input.run = !blocked && (keyMove.run || Math.hypot(sx, sy) > JOY_RUN);
+    input.up = !blocked && !!keyMove.up;
+    input.down = !blocked && !!keyMove.down;
   }
 
   /* ── 키보드 ──────────────────────────────────────────── */
@@ -53,6 +55,8 @@ export function createInput({ canvas, camera, player, input, isTouch = false, on
     keyMove.left = !!(keys.KeyA || keys.ArrowLeft);
     keyMove.right = !!(keys.KeyD || keys.ArrowRight);
     keyMove.run = !!(keys.ShiftLeft || keys.ShiftRight);
+    keyMove.up = !!(keys.Space || keys.KeyE);
+    keyMove.down = !!(keys.KeyQ || keys.KeyZ);
     applyMove();
   }
   window.addEventListener('keydown', (e) => {

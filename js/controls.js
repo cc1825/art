@@ -24,6 +24,9 @@ export class Player {
     this.stuckTime = 0;
     this.seatedBase = null;
     this.onStandUp = null;        // 앉은 자리에서 자동으로 일어날 때 UI에 알린다
+    this.view = 'third';          // first | third — third 는 은서 캐릭터 3인칭 시점
+    this.alt = 0;                 // 비행 고도(바닥 기준, m)
+    this.cameraClear = null;      // (x,z) => 3인칭 카메라가 들어갈 수 있는지
   }
 
   isWalkable(x, z) {
@@ -54,14 +57,54 @@ export class Player {
   }
 
   applyCamera() {
+    if (this.view === 'third') { this._applyCameraThird(); return; }
     if (this.mode === 'seated' && this.seatedBase) {
       const p = this.seatedBase;
       this.camera.position.set(p.x, this.seatedEye, p.z);
       this.camera.rotation.set(this.pitch * 0.5, this.yaw, 0, 'YXZ');
       return;
     }
-    this.camera.position.set(this.pos.x, this.eyeHeightNow(), this.pos.z);
+    const y = this.mode === 'fly' ? this.alt + this.eyeHeightNow() : this.eyeHeightNow();
+    this.camera.position.set(this.pos.x, y, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+  }
+
+  /* 3인칭(은서 시점): 카메라를 은서의 어깨 뒤로 살짝 비켜 세우고, 시선은 플레이어 yaw/pitch 와 나란히 둔다.
+     카메라가 옆으로 비켜 있어 은서는 화면 왼쪽에 서고 가운데 시야는 그림을 가리지 않는다. */
+  _applyCameraThird() {
+    const flying = this.mode === 'fly';
+    const seated = this.mode === 'seated';
+    const portrait = this.camera.aspect < 0.78;          // 세로 화면(휴대폰)은 캐릭터가 화면을 덮지 않게 더 멀리
+    let pivotY = 1.34;                                  // 은서 머리께
+    let dist = 2.45;
+    let side = 0.44;
+    if (portrait) { pivotY = 1.26; dist = 3.8; side = 0.3; }
+    if (seated) { pivotY = this.seatedEye + 0.15; dist = portrait ? 3.1 : 2.3; side = portrait ? 0.4 : 0.65; }
+    if (flying) {
+      pivotY = this.alt + (portrait ? 0.7 : 0.62);
+      dist = portrait ? 5.6 : 4.2;
+      side = portrait ? 0.55 : 0.9;
+    }
+
+    const p = Math.max(-1.05, Math.min(1.05, this.pitch));
+    const cp = Math.cos(p), sp = Math.sin(p);
+    const dx = -cp * Math.sin(this.yaw), dy = sp, dz = -cp * Math.cos(this.yaw);
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);     // 오른쪽 벡터
+
+    // 뒤쪽이 막혀 있으면(벽·문) 카메라를 당겨 온다
+    let d = dist;
+    while (d > 0.95) {
+      const cx = this.pos.x - dx * d + rx * side;
+      const cz = this.pos.z - dz * d + rz * side;
+      if (!this.cameraClear || this.cameraClear(cx, cz)) break;
+      d -= 0.3;
+    }
+    const cx = this.pos.x - dx * d + rx * side;
+    const cz = this.pos.z - dz * d + rz * side;
+    let cy = pivotY - dy * d;
+    cy = Math.max(0.55, Math.min(flying ? 5.4 : 5.2, cy));
+    this.camera.position.set(cx, cy, cz);
+    this.camera.rotation.set(p, this.yaw, 0, 'YXZ');
   }
 
   look(dYaw, dPitch) {
@@ -69,12 +112,12 @@ export class Player {
     const lim = this.mode === 'seated' ? 0.55 : 1.15;
     this.pitch = clamp(this.pitch - dPitch, -lim, lim);
   }
-
   static wantsMove(input) {
     return !!(input && (input.forward || input.back || input.left || input.right));
   }
 
   update(dt, input) {
+    if (this.mode === 'fly') { this.applyCamera(); return; }
     if (this.mode === 'seated') {
       // 앉아 있어도 이동 입력이 들어오면 스스로 일어나서 그대로 걷는다
       if (Player.wantsMove(input)) this.standUp();

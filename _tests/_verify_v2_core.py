@@ -115,9 +115,11 @@ async def main():
         check("뒷방 진입 시 지연 로딩 완료 (5점)", st2['stats']['zones'].get('sapphire-b') == 'loaded' and st2['stats']['failed'] == 0, str(st2['stats']['zones']))
         check("뒷방 이미지 요청은 진입 후에 발생", img_req_before == 0 and img_req_after >= 2, f"{img_req_before} → {img_req_after}")
 
-        # 6) 벤치 클릭 → 현재 자리에서 직선 이동 후 착석
+        # 6) 벤치 클릭 → 현재 자리에서 직선 이동 후 착석 (앉은 눈높이는 1인칭 기준으로 확인)
         await pg.evaluate("() => __museum.teleportLocal('sapphire-b', 0, -2.0, 0)")
         await pg.wait_for_timeout(400)
+        await pg.evaluate("() => __museum.setView('first')")
+        await pg.wait_for_timeout(300)
         seat = await pg.evaluate("""() => {
           const s = __museum.deps.seats.find(x => x.zoneId === 'sapphire-b');
           const p = s.hit.getWorldPosition(new (s.hit.position.constructor)());
@@ -150,7 +152,7 @@ async def main():
         mid_move = [p for p in path if p[2] == 'auto']
         check("벤치까지 현재 자리에서 이동 (중간에 auto 이동)", len(mid_move) >= 1 and len(path) >= 2, f"auto samples {len(mid_move)} / total {len(path)}")
         check("벤치까지 현재 자리에서 이동 (좌표 도착)", abs(sit['pos']['x']-seat['seat']['x']) < 0.05 and abs(sit['pos']['z']-seat['seat']['z']) < 0.05, f"{p0} → {sit['pos']}")
-        await pg.evaluate("() => { __museum.player.standUp(); __museum.ui.hideSitCard(); }")
+        await pg.evaluate("() => { __museum.player.standUp(); __museum.ui.hideSitCard(); __museum.setView('third'); }")
 
         # 7) 자유 관람 모드 토글 + 문 클릭 바로 열기 (ruby)
         await pg.click("#btn-mode"); await pg.wait_for_timeout(300)
