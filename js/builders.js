@@ -1397,8 +1397,7 @@ function suiteTheme(theme, ctx) {
   if (theme === 'uffizi') {
     const rug = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.6), new THREE.MeshStandardMaterial({ color: '#6b4a35', roughness: 1 }));
     rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.012, zc + 0.6); g.add(rug);
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.8), new THREE.MeshBasicMaterial({ map: TEX.landscape(), toneMapped: false }));
-    win.position.set(-W / 2 + 0.1, 2.7, zc + subD * 0.26); win.rotation.y = Math.PI / 2; g.add(win);
+    // (창문 메시 제거 — 벽 그림과 겹쳐 보이던 플레이스홀더 창문)
     const warm = new THREE.PointLight('#ffd9a0', 1, 24, 1.5); warm.position.set(-2, 4.2, zc + 1.6); mkLight(warm, 55);
     const cool = new THREE.PointLight('#d3e3ff', 1, 24, 1.5); cool.position.set(4.5, 3.4, zc - 2.2); mkLight(cool, 34);
   } else if (theme === 'kinder') {
@@ -1417,16 +1416,7 @@ function suiteTheme(theme, ctx) {
     const w1 = new THREE.PointLight('#ffe1b8', 1, 24, 1.5); w1.position.set(-2.5, 4.0, zc + 1.2); mkLight(w1, 50);
     const w2 = new THREE.PointLight('#ffd0e0', 1, 24, 1.5); w2.position.set(3.0, 3.8, zc - 1.5); mkLight(w2, 42);
   } else if (theme === 'orsay') {
-    if (r.window) {
-      const w = r.window;
-      const wg = new THREE.Group();
-      wg.add(new THREE.Mesh(new THREE.PlaneGeometry(w.w, w.h), new THREE.MeshBasicMaterial({ map: TEX.landscape(), toneMapped: false })));
-      const fm = new THREE.MeshStandardMaterial({ color: '#20242a', roughness: 0.6 });
-      wg.add(box(w.w + 0.16, 0.12, 0.1, fm, 0, w.h / 2 + 0.06, 0.03));
-      wg.add(box(w.w + 0.16, 0.12, 0.1, fm, 0, -w.h / 2 - 0.06, 0.03));
-      wg.add(box(0.1, w.h, 0.1, fm, 0, 0, 0.03));
-      wg.position.set(W / 2 - 0.16, 1.35 + w.h / 2, zc + 1.2); wg.rotation.y = -Math.PI / 2; g.add(wg);
-    }
+    // (창문 메시 제거 — '창문이 그림과 겹쳐 보인다' 피드백으로 벽 그림과 겹치던 창문·플레이스홀더 그림을 모두 뻈다)
     const warm = new THREE.PointLight('#ffd9a0', 1, 24, 1.5); warm.position.set(-3.5, 3.8, zc + 1.2); mkLight(warm, 50);
     const fill = new THREE.PointLight('#b9c6d8', 1, 20, 1.5); fill.position.set(0, 3.2, zc + 1.8); mkLight(fill, 28);
   } else if (theme === 'starry') {
@@ -1453,9 +1443,7 @@ function suiteTheme(theme, ctx) {
     const low = new THREE.PointLight('#fff4e2', 1, 20, 1.5); low.position.set(0, 2.8, zc + 2.0); mkLight(low, 32);
     spotArt('#ffefcf', 80);
   } else if (theme === 'season') {
-    // 계절 바람 — 밝은 연두빛 벽, 창으로 들어온 낮빛
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.0), new THREE.MeshBasicMaterial({ map: TEX.landscape(), toneMapped: false }));
-    win.position.set(W / 2 - 0.1, 3.0, zc + subD * 0.28); win.rotation.y = -Math.PI / 2; g.add(win);
+    // 계절 바람 — 밝은 연두빛 벽, 낮빛 조명 (창문 메시는 벽 그림과 겹쳐서 제거)
     const sun = new THREE.PointLight('#f4ffe6', 1, 26, 1.5); sun.position.set(3, 4.2, zc + 1.5); mkLight(sun, 44);
     const warm = new THREE.PointLight('#fff0cc', 1, 22, 1.5); warm.position.set(-3, 3.6, zc - 2.0); mkLight(warm, 34);
     // 작은 화분 2개
