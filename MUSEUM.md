@@ -269,3 +269,7 @@ git push origin main && git push origin main:gh-pages
 | `_tests/_shots_walls.py` | 30장 | `downloads/museum_layout_{방}_{front,left,right,back,backleft,backright}.png` |
 | `_tests/_shots_mobile.py` | 4장 | `downloads/museum_layout_mobile_*.png` (390×844 세로 — 파도 방·꽃 온실·로툰다) |
 | `_tests/_shots_signs.py` | 3장 | `downloads/museum_layout_sign_*.png` (입구·비밀 문·가벽 간판) |
+| `_tests/_verify_feedback.py` | 9/9 | 기존 회귀(문 열림·층고·HUD·뒷방 로딩·비둘기·도슨트 이야기·벽면 영상) — 배치 변경 뒤에도 그대로 통과 |
+| `_tests/_smoke.py` | 통과 | 모바일 부팅·존 이름·콘솔 오류 0 |
+| 라이브 확인 | 통과 | `https://cc1825.github.io/museum/` 에서 `museum_layout_*.png` 와 같은 화면(`downloads/live_layout_*.png`) · 콘솔 오류 0 |
+> GitHub Pages 설정은 `main` / 루트라 `gh-pages` 브랜치가 없다 — `main` 푸시가 곧 배포다.
