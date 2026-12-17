@@ -296,3 +296,4 @@ git push origin main && git push origin main:gh-pages
 |---|---|---|
 | `_tests/_verify_entry_yaw.py` | **191/191** | 12개 구역(앞방 5·뒷방 5·정원·로툰다) × 3인칭·1인칭: 미니맵 실제 클릭 → 입구 안쪽 좌표·yaw 일치(오차<1°)·pitch 0·카메라 전방 = 로컬 −z(입구 간판은 등 뒤) · W 전진 시 로컬 z 감소(방 안쪽 이동·구역 유지) · 콘솔 오류 0 |
 | `_tests/_shots_entry.py` | 12장 | 구역마다 새 브라우저로 미니맵 클릭 직후 화면 → `downloads/museum_entry_<zone>.png` |
+| `_tests/_verify_entry_live.py` | **38/38** | 라이브(`cc1825.github.io/museum`) 12개 구역 × 3인칭·1인칭: 미니맵 클릭 입장 위치·방 안쪽 시선·pitch 0 · W 전진 → 로컬 z 감소·구역 유지 · 콘솔 오류 0 |
