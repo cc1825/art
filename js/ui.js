@@ -1,7 +1,7 @@
 // ui.js — 도슨트 모달 · 관찰 퍼즐 · 이야기 녹음 · 스토리북 · 소원 분수대 · 코스 · 포털 · 토스트/배너
 // 도슨트의 "읽어주기"는 브라우저 음성(speechSynthesis, ko-KR)으로 문장을 이어 읽는다.
 // 도슨트 패널의 그림은 언제나 원본 정지 명화(art.image)다 (벽면 액자만 living 영상으로 바뀔 수 있음).
-export function createUI({ layout, artworks, progress, goToArt, goToZone, actions }) {
+export function createUI({ layout, artworks, progress, living, goToArt, goToZone, actions }) {
   const $ = (s) => document.querySelector(s);
   const modal = $('#modal');
   const body = modal.querySelector('.modal-body');
@@ -14,6 +14,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
   const speech = createSpeech();
   let currentDocent = null;     // { art, zoneName, zoneId }
   let recorder = null;          // 활성 녹음 세션
+  let recCleanup = null;        // 받아쓰기(음성인식) 정리용
 
   const HALL_NAMES = {
     sapphire: { name: '사파이어', color: '#3d6fe6', icon: '💎' },
@@ -24,6 +25,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
   };
 
   function stopRecorder() {
+    if (recCleanup) { try { recCleanup(); } catch (e) { /* noop */ } recCleanup = null; }
     if (!recorder) return;
     try { if (recorder.mediaRecorder && recorder.mediaRecorder.state !== 'inactive') recorder.mediaRecorder.stop(); } catch (e) { /* noop */ }
     try { if (recorder.stream) recorder.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* noop */ }
@@ -76,7 +78,18 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
     const st = progress.state;
     const gc = $('#gem-count'); if (gc) gc.textContent = String(progress.totalGems());
     const sc = $('#stamp-count'); if (sc) sc.textContent = String((st.stories || []).length);
-    const sb = $('#btn-story'); if (sb) sb.textContent = `📖 스토리북 ${(st.stories || []).length}`;
+    const sb = $('#btn-story');
+    if (sb) {
+      const cnt = sb.querySelector('.hc-count');
+      if (cnt) cnt.textContent = String((st.stories || []).length);
+      sb.setAttribute('aria-label', `스토리북 · 모은 도장 ${(st.stories || []).length}개`);
+    }
+    const wb = $('#btn-wish');
+    if (wb) {
+      const cnt = wb.querySelector('.hc-count');
+      if (cnt) cnt.textContent = String(progress.availableGemsTotal());
+      wb.setAttribute('aria-label', `소원 분수대 · 던질 수 있는 보석 ${progress.availableGemsTotal()}개`);
+    }
     const mb = $('#btn-mode');
     if (mb) {
       const free = st.mode === 'free';
@@ -162,12 +175,66 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
     return (progress.state.stories || []).filter((st) => st.artId === artId).length;
   }
 
+  function localStoriesFor(artId) {
+    return (progress.state.stories || []).filter((st) => st.artId === artId);
+  }
+
+  /* ── 이 작품에 저장한 이야기 (라디오로 골라 벽 액자 영상 바꾸기) ── */
+  function storyPickerHtml(art) {
+    const sheet = (living && living.storiesFor) ? living.storiesFor(art.id) : [];
+    const mine = localStoriesFor(art.id);
+    const sel = (living && living.selected) ? (living.selected.get(art.id) || '') : '';
+    const head = `<div class="sp-head"><b>🎬 이 작품에 저장한 이야기</b><span>라디오를 고르면 벽 액자에서 그 이야기의 그림이 움직여요</span></div>`;
+    if (!sheet.length && !mine.length) {
+      return `<div class="story-pick" data-art="${art.id}">${head}<div class="sp-empty">아직 없어요 · 🎙️ 이야기 녹음으로 첫 이야기를 남겨 보세요</div></div>`;
+    }
+    const items = [];
+    items.push(`<label class="sp-item"><input type="radio" name="sp-${art.id}" value="" ${sel === '' ? 'checked' : ''}><span class="sp-body"><b>원래 그림</b><i>움직이지 않는 명화</i></span></label>`);
+    for (const s of sheet) {
+      const lines = [];
+      if (s.transcript) lines.push(`<i class="sp-trans">🗣 “${escapeHtml(s.transcript)}”</i>`);
+      if (s.memo && s.memo !== s.transcript) lines.push(`<i>${escapeHtml(s.memo)}</i>`);
+      items.push(`<label class="sp-item"><input type="radio" name="sp-${art.id}" value="${escapeAttr(s.id)}" ${sel === s.id ? 'checked' : ''}>
+        <span class="sp-body"><b>${escapeHtml(s.title)}</b>${lines.join('')}
+        <em class="sp-tag">${escapeHtml(s.source || '이야기')}${s.video ? ' · 🎞 벽에서 움직여요' : ''}</em></span></label>`);
+    }
+    for (const s of mine) {
+      items.push(`<label class="sp-item"><input type="radio" name="sp-${art.id}" value="${escapeAttr(s.id)}" ${sel === s.id ? 'checked' : ''}>
+        <span class="sp-body"><b>${escapeHtml(s.title)}</b>${s.transcript ? `<i class="sp-trans">“${escapeHtml(s.transcript)}”</i>` : (s.memo ? `<i>${escapeHtml(s.memo)}</i>` : '')}
+        <em class="sp-tag">내가 남긴 이야기${s.audio ? ' · 녹음' : ''}</em></span></label>`);
+    }
+    return `<div class="story-pick" data-art="${art.id}">${head}${items.join('')}</div>`;
+  }
+
+  function bindStoryPicker(art) {
+    const box = body.querySelector('.story-pick');
+    if (!box) return;
+    const refreshAudio = (inp) => {
+      box.querySelectorAll('audio').forEach((a) => a.remove());
+      if (!inp.value) return;
+      const st = localStoriesFor(art.id).find((s) => s.id === inp.value);
+      if (st && st.audio) {
+        const au = document.createElement('audio');
+        au.controls = true; au.src = st.audio; au.style.width = '100%';
+        inp.closest('.sp-item').appendChild(au);
+      }
+    };
+    box.querySelectorAll('input[type=radio]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        if (!inp.checked) return;
+        if (actions.onStorySelect) actions.onStorySelect(art.id, inp.value || null);
+        refreshAudio(inp);
+      });
+    });
+  }
+
   function recorderHtml(art) {
     const n = storyCountFor(art.id);
     return `<div class="recorder" hidden data-recorder="${art.id}">
       <div class="rec-head"><b>🎙️ 이야기 녹음</b><span>녹음하거나 메모를 남기면 <b>📖 스토리북 도장</b>을 받아요 · 여러 이야기를 계속 남길 수 있어요</span><span class="rec-count">이 작품에 저장한 이야기 <b>${n}</b>개</span></div>
       <label class="rec-row"><span>이야기 제목</span><input class="rec-title" type="text" maxlength="80" placeholder="예: 모나리자가 웃는 비밀" value="${escapeAttr(art.title)} 이야기"></label>
       <label class="rec-row"><span>메모 (선택)</span><textarea class="rec-memo" rows="2" maxlength="400" placeholder="은서가 지어낸 이야기를 적어 두세요"></textarea></label>
+      <div class="rec-live" hidden><b>🗣 받아쓰기</b><span class="rec-transcript"></span></div>
       <div class="rec-controls">
         <button type="button" class="rec-btn rec-start">⏺ 녹음 시작</button>
         <button type="button" class="rec-btn rec-stop" disabled>⏹ 녹음 끝</button>
@@ -189,6 +256,48 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
     const audioEl = box.querySelector('.rec-audio');
     const statusEl = box.querySelector('.rec-status');
     const btnSave = box.querySelector('.rec-save');
+    const liveBox = box.querySelector('.rec-live');
+    const transcriptEl = box.querySelector('.rec-transcript');
+    const memoEl0 = box.querySelector('.rec-memo');
+    // 🗣 받아쓰기(브라우저 음성인식, ko-KR) — 녹음과 동시에 전사문을 모아 메모·시트에 함께 저장한다
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null, liveText = '';
+
+    function startRecognition() {
+      liveText = '';
+      if (!SR) {
+        if (liveBox) { liveBox.hidden = false; transcriptEl.textContent = '이 브라우저는 받아쓰기를 지원하지 않아요 · 메모로 남길 수 있어요'; }
+        return;
+      }
+      try {
+        recognition = new SR();
+        recognition.lang = 'ko-KR';
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.onresult = (e) => {
+          let fin = '', inter = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const r = e.results[i];
+            if (r.isFinal) fin += r[0].transcript; else inter += r[0].transcript;
+          }
+          if (fin.trim()) liveText = (liveText + ' ' + fin.trim()).trim();
+          const shown = (liveText + ' ' + inter).trim();
+          if (liveBox) liveBox.hidden = false;
+          transcriptEl.textContent = shown || '…';
+          // 메모 칸이 비어 있으면 받아쓴 말을 그대로 채워 준다
+          if (memoEl0 && !memoEl0.dataset.touched && !memoEl0.value.trim()) memoEl0.value = shown.slice(0, 400);
+        };
+        recognition.onerror = () => { };
+        recognition.onend = () => { if (recording && recognition) { try { recognition.start(); } catch (e) { /* noop */ } } };
+        recognition.start();
+      } catch (e) { recognition = null; }
+    }
+    function stopRecognition() {
+      try { if (recognition) recognition.stop(); } catch (e) { /* noop */ }
+      recognition = null;
+    }
+    if (memoEl0) memoEl0.addEventListener('input', () => { memoEl0.dataset.touched = '1'; });
+    recCleanup = stopRecognition;
 
     const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -220,6 +329,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
         mediaRecorder.start();
         recording = true;
         recorder = { mediaRecorder, stream, timer: timerInt };
+        startRecognition();
         t0 = Date.now();
         btnStart.disabled = true; btnStop.disabled = false; btnStart.classList.add('recording');
         statusEl.textContent = '🎙️ 녹음 중… 이야기를 들려주세요!';
@@ -237,6 +347,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
       if (!recording) return;
       recording = false;
       clearInterval(timerInt);
+      stopRecognition();
       try { mediaRecorder.stop(); } catch (e) { /* noop */ }
       btnStart.disabled = false; btnStop.disabled = true; btnStart.classList.remove('recording');
       recorder = null;
@@ -247,7 +358,8 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
       const memoEl = box.querySelector('.rec-memo');
       const title = titleEl.value.trim();
       const memo = memoEl.value.trim();
-      if (!title && !memo && !recordedAudio) {
+      const transcript = (liveText || '').trim() || (SR ? transcriptEl.textContent.trim() === '…' ? '' : transcriptEl.textContent.trim() : '');
+      if (!title && !memo && !recordedAudio && !transcript) {
         statusEl.textContent = '제목이나 메모, 또는 녹음을 남겨 주세요!';
         return;
       }
@@ -255,11 +367,12 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
       if (recording) {
         recording = false;
         clearInterval(timerInt);
+        stopRecognition();
         try { mediaRecorder.stop(); } catch (e) { /* noop */ }
         btnStart.disabled = false; btnStop.disabled = true; btnStart.classList.remove('recording');
         recorder = null;
       }
-      const st = progress.addStory({ artId: art.id, title: title || `${art.title} 이야기`, memo, audio: recordedAudio });
+      const st = progress.addStory({ artId: art.id, title: title || `${art.title} 이야기`, memo, audio: recordedAudio, transcript });
       if (actions.onStorySaved) actions.onStorySaved(st);
       updateHud();
       box.classList.add('saved');
@@ -272,6 +385,17 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
       titleEl.value = '';
       memoEl.value = '';
       recordedAudio = null;
+      liveText = '';
+      if (liveBox) liveBox.hidden = true;
+      if (memoEl0) delete memoEl0.dataset.touched;
+      // 이 작품의 이야기 목록(라디오)을 새 이야기로 다시 그린다
+      const pick = body.querySelector('.story-pick');
+      if (pick) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = storyPickerHtml(art);
+        pick.replaceWith(tmp.firstElementChild);
+        bindStoryPicker(art);
+      }
       audioEl.hidden = true;
       audioEl.removeAttribute('src');
       audioEl.load?.();
@@ -325,6 +449,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
               <p style="margin:0">${escapeHtml(art.adult || '')}</p>
             </div>
             <div class="puzzle-slot">${puzzleHtml(art)}</div>
+            <div class="story-slot">${storyPickerHtml(art)}</div>
             <div class="recorder-slot">${recorderHtml(art)}</div>
           </div>
           <div class="info-foot">${art.image ? '그림을 누르면 확대 · 드래그로 이동' : '3D 오브제로 전시 중'} · 퍼즐을 맞히면 보석 💎</div>
@@ -368,6 +493,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
     }));
 
     bindPuzzle(art);
+    bindStoryPicker(art);
     bindRecorder(art);
 
     const viewer = body.querySelector('.viewer');
@@ -435,6 +561,7 @@ export function createUI({ layout, artworks, progress, goToArt, goToZone, action
             <div class="story-stamp" title="스토리북 도장">📖✨</div>
             <div class="story-main">
               <div class="story-head"><b>${escapeHtml(st.title)}</b><span>${escapeHtml(art ? `《${art.title}》` : '')} · ${date}</span></div>
+              ${st.transcript ? `<div class="story-trans">🗣 “${escapeHtml(st.transcript)}”</div>` : ''}
               ${st.memo ? `<div class="story-memo">${escapeHtml(st.memo)}</div>` : ''}
               ${st.audio ? `<audio controls src="${st.audio}"></audio>` : ''}
             </div>

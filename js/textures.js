@@ -136,8 +136,14 @@ export const TEX = {
   plaster(base = '#e9e1d2') {
     const S = 256, { c, x } = canvas2d(S, S), r = rand(101);
     x.fillStyle = base; x.fillRect(0, 0, S, S);
-    for (let i = 0; i < 2600; i++) {
-      x.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.035)';
+    // 어두운 벽(밤빛 방 등)에서는 밝은 티가 티가 '반짝이는 금가루'처럼 보이지 않도록 강도를 낮춘다
+    const hx = String(base).replace('#', '');
+    const n = parseInt(hx.length === 3 ? hx.split('').map((q) => q + q).join('') : hx, 16) || 0;
+    const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    const lightA = 0.02 + 0.09 * Math.min(1, lum * 1.4);
+    const darkA = 0.02 + 0.02 * (1 - lum);
+    for (let i = 0; i < 2200; i++) {
+      x.fillStyle = r() > 0.5 ? `rgba(255,255,255,${lightA.toFixed(3)})` : `rgba(0,0,0,${darkA.toFixed(3)})`;
       x.fillRect(r() * S, r() * S, 2, 2);
     }
     return tex(c);
@@ -290,6 +296,8 @@ export class ImageLoader {
       this.queue.push({ url, proxyUrl, resolve });
       this._pump();
     });
+    // 실패한 요청을 영구 캐시하지 않는다 (한 번 실패하면 그 그림이 영원히 빈 액자로 남던 문제)
+    p.then((res) => { if (!res) this.cache.delete(url); });
     this.cache.set(url, p);
     return p;
   }
@@ -307,11 +315,18 @@ export class ImageLoader {
     }
   }
 
-  _run({ url, proxyUrl }) {
-    return this._fetchImage(url)
-      .catch(() => (proxyUrl ? this._fetchImage(proxyUrl) : Promise.reject(new Error('no proxy'))))
-      .then((img) => this._toTexture(img))
-      .catch(() => null);
+  async _run({ url, proxyUrl }) {
+    // 일시적인 네트워크 실패(모바일에서 흔함)에 대비해 3번까지 다시 시도한다
+    const attempts = 3;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        const img = await this._fetchImage(url).catch(() => (proxyUrl ? this._fetchImage(proxyUrl) : Promise.reject(new Error('no proxy'))));
+        const tex = await this._toTexture(img);
+        if (tex) return tex;
+      } catch (e) { /* 다음 시도 */ }
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+    }
+    return null;
   }
 
   _fetchImage(url) {
@@ -319,6 +334,7 @@ export class ImageLoader {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.decoding = 'async';
+      let timer = null;
       img.onload = () => {
         // decoding='async' 는 onload 뒤에도 디코딩이 남아 있을 수 있어, 완전히 디코딩된 뒤에 넘긴다
         const done = () => resolve(img);
@@ -327,7 +343,8 @@ export class ImageLoader {
       };
       img.onerror = () => reject(new Error('img error'));
       img.src = url;
-      setTimeout(() => reject(new Error('timeout')), 20000);
+      clearTimeout(timer);
+      timer = setTimeout(() => reject(new Error('timeout')), 20000);
     });
   }
 

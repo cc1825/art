@@ -146,22 +146,20 @@ export class Minimap {
           const dc = to(...localToWorld(z.tf, g.x, z.split.pz));
           x.beginPath(); x.arc(dc[0], dc[1], 1.8, 0, Math.PI * 2); x.fill();
         }
-        // 라벨: 앞방(1-1) · 뒷방(1-2)
-        const fIdx = s.index || '';
-        const bIdx = (s.back && s.back.index) || '';
+        // 라벨 대신 관의 보석: 방 가운데에 젬 색 보석을 그린다 (넘버링 없음)
+        const gemCol = s.gemColor || s.color || '#dcd6c8';
         const cf = to(...localToWorld(z.tf, 0, z.split.pz + z.split.fd / 2));
         const cb = to(...localToWorld(z.tf, 0, z.split.pz - z.split.bd / 2));
-        x.textAlign = 'center'; x.textBaseline = 'middle';
-        x.font = '700 9px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
-        x.fillStyle = 'rgba(20,22,26,0.92)';
-        x.fillText(fIdx, cf[0], cf[1] - 2);
-        if (bIdx) x.fillText(bIdx, cb[0], cb[1] - 2);
-        if (z.W * scale > 24) {
+        const gr = Math.max(3.2, Math.min(5.2, z.W * scale * 0.055));
+        this._gem(cf[0], cf[1], gr, gemCol);
+        this._gem(cb[0], cb[1], gr * 0.86, gemCol);
+        if (z.W * scale > 30) {
+          x.textAlign = 'center'; x.textBaseline = 'middle';
           x.font = '600 6.5px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
-          x.fillStyle = 'rgba(20,22,26,0.72)';
-          x.fillText(s.shortName || '', cf[0], cf[1] + 7);
+          x.fillStyle = 'rgba(20,22,26,0.66)';
+          x.fillText(s.shortName || '', cf[0], cf[1] + gr + 7);
           const bs = (s.back && s.back.shortName) || '';
-          if (bs) x.fillText(bs.length > 7 ? bs.slice(0, 7) : bs, cb[0], cb[1] + 7);
+          if (bs) x.fillText(bs.length > 8 ? bs.slice(0, 8) : bs, cb[0], cb[1] + gr + 7);
         }
         continue;
       }
@@ -185,7 +183,7 @@ export class Minimap {
       x.fillStyle = 'rgba(20,22,26,0.9)';
       x.font = '700 9px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
       x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(s.id === 'garden' ? '정원' : s.index, center[0], center[1] - 3);
+      x.fillText(s.id === 'garden' ? '정원' : '', center[0], center[1] - 3);
     }
 
     x.fillStyle = 'rgba(30,32,36,0.85)';
@@ -205,6 +203,19 @@ export class Minimap {
     x.fillStyle = '#ffd479'; x.fill();
     x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 1; x.stroke();
     x.restore();
+  }
+
+  // 보석 글리프 (넘버링 대신) — 관의 젬 색 다이아몬드
+  _gem(x, y, r, hex) {
+    const c = this.ctx;
+    c.beginPath();
+    c.moveTo(x, y - r); c.lineTo(x + r * 0.8, y); c.lineTo(x, y + r); c.lineTo(x - r * 0.8, y);
+    c.closePath();
+    c.fillStyle = hex; c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 0.9; c.stroke();
+    c.beginPath();
+    c.moveTo(x - r * 0.22, y - r * 0.55); c.lineTo(x + r * 0.12, y - r * 0.12); c.lineTo(x - r * 0.12, y + r * 0.12);
+    c.closePath(); c.fillStyle = 'rgba(255,255,255,0.55)'; c.fill();
   }
 
   _hexA(hex, a) {

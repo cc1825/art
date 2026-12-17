@@ -128,16 +128,16 @@ export function createProgress(artworks) {
       return w;
     },
 
-    addStory({ artId, title, memo, audio }) {
+    addStory({ artId, title, memo, audio, transcript }) {
       const st = {
         id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
         artId: artId || null, title: String(title || '').trim() || '이야기',
-        memo: String(memo || '').trim(), audio: audio || null,
+        memo: String(memo || '').trim(), transcript: String(transcript || '').trim(), audio: audio || null,
         stamp: true, ts: Date.now(), sent: false
       };
       state.stories.unshift(st);
       save();
-      sendToSheet({ type: 'story', id: st.id, artId: st.artId, title: st.title, memo: st.memo, stamp: true, ts: st.ts, hasAudio: !!audio, audio: audio || null })
+      sendToSheet({ type: 'story', id: st.id, artId: st.artId, title: st.title, memo: st.memo, transcript: st.transcript, stamp: true, ts: st.ts, hasAudio: !!audio, audio: audio || null })
         .then((ok) => { if (ok) { st.sent = true; save(); } });
       return st;
     },

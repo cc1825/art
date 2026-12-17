@@ -75,7 +75,7 @@ export function buildSecretDoor(slot, opts = {}) {
   function addFrame(mat, thick = 0.22, depth = 0.46, topArch = false) {
     g.add(box(thick, H, depth, mat, -W / 2 - thick / 2, H / 2, 0));
     g.add(box(thick, H, depth, mat, W / 2 + thick / 2, H / 2, 0));
-    g.add(box(W + thick * 2, 0.24, depth + 0.06, mat, 0, H + 0.12, 0));
+    g.add(box(W + thick * 2, 0.24, depth + 0.06, mat, 0, H + 0.14, 0));
     // 문턱
     g.add(box(W + thick * 2, 0.06, 0.5, mat, 0, 0.03, 0));
     if (topArch) {
@@ -92,23 +92,23 @@ export function buildSecretDoor(slot, opts = {}) {
       x.fillStyle = 'rgba(14,16,22,0.86)'; x.fillRect(0, 0, w, h);
       x.strokeStyle = 'rgba(217,178,113,0.7)'; x.lineWidth = 4; x.strokeRect(8, 8, w - 16, h - 16);
       x.fillStyle = '#f6ecd4'; x.textAlign = 'center';
-      x.font = '600 34px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
-      x.fillText(opts.title || '비밀의 문', w / 2, 62);
-      x.fillStyle = 'rgba(246,236,212,0.7)';
-      x.font = '400 22px system-ui,sans-serif';
-      x.fillText(`${hallName} · 관찰 퍼즐 5개를 모두 풀면 열려요`, w / 2, 104);
-      x.fillStyle = gemColor;
-      x.font = '700 26px system-ui,sans-serif';
-      x.fillText('💎 💎 💎 💎 💎', w / 2, 148);
+      x.font = '700 42px "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
+      x.fillText(opts.title || '방 이름', w / 2, 96);
+      // 방 이름만 — 넘버링·'OO의 비밀 문' 문구 없이. 아래에는 관의 보석 점 다섯 개만
+      for (let i = 0; i < 5; i++) {
+        x.beginPath();
+        x.arc(w / 2 + (i - 2) * 26, 138, 7, 0, Math.PI * 2);
+        x.fillStyle = gemColor; x.fill();
+      }
     }, 420, 180);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.8),
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
-    m.position.set(0, H + 0.62, 0.24);
+    m.position.set(0, H + 0.74, 0.24);
     return m;
   })();
   g.add(plaque);
   const plaqueBack = plaque.clone();
-  plaqueBack.position.set(0, H + 0.62, -0.24);
+  plaqueBack.position.set(0, H + 0.74, -0.24);
   plaqueBack.rotation.y = Math.PI;
   g.add(plaqueBack);
 
@@ -140,20 +140,24 @@ export function buildSecretDoor(slot, opts = {}) {
     const velvet = std({ color: '#7a1626', roughness: 0.92 });
     const velvet2 = std({ color: '#9c1f33', roughness: 0.88 });
     for (const side of [-1, 1]) {
+      // 바꿔지 경첩(문틀 양끝)을 축으로 안쪽(-z)으로 여는 두 짝
+      const pivot = new THREE.Group();
+      pivot.position.set(side * W / 2, 0, 0);
       const grp = new THREE.Group();
-      grp.position.set(side * (W / 4 + 0.05), 0, 0.02);
+      grp.position.set(-side * (W / 4 + 0.05), 0, 0.02);
       grp.add(box(W / 2, H - 0.12, 0.12, velvet, 0, H / 2, 0));
       for (let i = 0; i < 4; i++) grp.add(box(0.08, H - 0.25, 0.05, velvet2, -W / 4 + 0.28 + i * 0.36, H / 2, 0.08));
       grp.add(box(W / 2 - 0.1, 0.1, 0.15, gold, 0, 0.25, 0.02));
       grp.add(box(W / 2 - 0.1, 0.1, 0.15, gold, 0, H - 0.18, 0.02));
       // 황금 손잡이
       const handle = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 20), gold);
-      handle.position.set(-side * 0.36, 1.55, 0.12); grp.add(handle);
+      handle.position.set(-side * (W / 2 - 0.36), 1.55, 0.12); grp.add(handle);
       // 벨벳 위 보석 브로치
       const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), std({ color: gemColor, emissive: gemColor, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.2 }));
       brooch.position.set(0, H * 0.62, 0.12); grp.add(brooch);
-      g.add(grp);
-      leaves.push({ obj: grp, side, kind: 'slide' });
+      pivot.add(grp);
+      g.add(pivot);
+      leaves.push({ obj: pivot, side, kind: 'pivot' });
     }
     // 커튼봉
     const rod = cyl(0.05, 0.05, W + 0.8, gold, 0, H + 0.02, 0.16, 12);
@@ -163,17 +167,18 @@ export function buildSecretDoor(slot, opts = {}) {
     const paper = std({ color: '#f4ecd8', roughness: 0.9, emissive: '#fff4d8', emissiveIntensity: 0.12 });
     for (const side of [-1, 1]) {
       const grp = new THREE.Group();
-      grp.position.set(side * (W / 4), 0, 0.04);
-      grp.add(box(W / 2 - 0.04, H - 0.16, 0.07, wood, 0, H / 2, 0.04));
-      grp.add(box(W / 2 - 0.2, H - 0.36, 0.03, paper, 0, H / 2, 0.085));
+      grp.position.set(side * (W / 4), 0, 0.02);
+      grp.add(box(W / 2 - 0.04, H - 0.16, 0.07, wood, 0, H / 2, 0.03));
+      grp.add(box(W / 2 - 0.2, H - 0.36, 0.03, paper, 0, H / 2, 0.06));
       // 격자 창살
-      for (let i = 1; i < 4; i++) grp.add(box(0.05, H - 0.3, 0.05, wood, -W / 4 + i * (W / 4) / 4 * 1.0, H / 2, 0.095));
-      for (let i = 1; i < 6; i++) grp.add(box(W / 2 - 0.16, 0.05, 0.05, wood, 0, 0.2 + i * (H - 0.4) / 6, 0.095));
-      // 문손잡이
-      grp.add(box(0.09, 0.4, 0.12, gold, -side * 0.26, 1.5, 0.12));
-      // 보석 노리개
-      const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), std({ color: gemColor, emissive: gemColor, emissiveIntensity: 0.85, metalness: 0.4, roughness: 0.25 }));
-      brooch.position.set(0, H * 0.66, 0.12); grp.add(brooch);
+      for (let i = 1; i < 4; i++) grp.add(box(0.05, H - 0.3, 0.05, wood, -W / 4 + i * (W / 4) / 4 * 1.0, H / 2, 0.075));
+      for (let i = 1; i < 6; i++) grp.add(box(W / 2 - 0.16, 0.05, 0.05, wood, 0, 0.2 + i * (H - 0.4) / 6, 0.075));
+      // 문손잡이 · 보석 노리개 (문이 열려 벽 속으로 밀려 들어가면 함께 숨긴다)
+      const handle = box(0.09, 0.4, 0.1, gold, -side * 0.26, 1.5, 0.055);
+      grp.add(handle);
+      const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), std({ color: gemColor, emissive: gemColor, emissiveIntensity: 0.85, metalness: 0.4, roughness: 0.25 }));
+      brooch.position.set(0, H * 0.66, 0.03); grp.add(brooch);
+      grp.userData.orn = [handle, brooch];
       g.add(grp);
       leaves.push({ obj: grp, side, kind: 'slide' });
     }
@@ -273,8 +278,11 @@ export function buildSecretDoor(slot, opts = {}) {
     const t = progress;
     const e = 1 - Math.pow(1 - t, 3);
     for (const lf of leaves) {
-      if (lf.kind === 'pivot') lf.obj.rotation.y = lf.side * e * 1.9;   // 안쪽(-z)으로 활짝
-      else lf.obj.position.x = lf.side * (W / 4 + e * (W * 0.47));   // 옆으로 밀림
+      if (lf.kind === 'pivot') lf.obj.rotation.y = -lf.side * e * 1.48;   // 안쪽(-z)으로 활짝 열기 (벽을 넘지 않게 85°)
+      else {
+        lf.obj.position.x = lf.side * (W / 4 + e * (W * 0.40));   // 벽 속으로 밀어 넣는 미닫이(포켓)
+        if (lf.obj.userData.orn) for (const o of lf.obj.userData.orn) o.visible = e < 0.45;
+      }
       lf.obj.visible = true;
     }
     lockRing.material.opacity = 0.75 * (1 - e);
@@ -428,7 +436,7 @@ export function buildDoubleGlassDoors(slot, opts = {}) {
     function apply() {
       const t = progress;
       const e = 1 - Math.pow(1 - t, 3);
-      for (const lf of leaves) lf.obj.rotation.y = lf.side * e * 1.9;   // 안쪽(-z)으로 활짝
+      for (const lf of leaves) lf.obj.rotation.y = -lf.side * e * 1.42;   // 안쪽으로 81°까지 (벽과 부대끼지 않게)
       for (const r of rings) r.material.opacity = 0.75 * (1 - e);
       glow.material.opacity = 0.42 * Math.sin(Math.PI * Math.min(1, t)) + (t >= 1 ? 0.05 : 0);
     }

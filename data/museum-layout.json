@@ -1,9 +1,9 @@
 {
  "meta": {
   "title": "이야기가 움직이는 미술관 · 어린이 상상력 기획 전시 (1차 10실)",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "unit": "meter",
-  "howTo": "5관 × 2실 = 10실 스위트. 각 슬롯은 한 관(1-1 앞방 + 1-2 비밀 문 뒤 뒷방)이다. 로컬 +z가 로툰다 입구, 경계면 z=0에 컨셉 비밀 문, -z 끝이 뒷방 정면벽. frontArtworks/backArtworks 는 각 방 로컬 벽 기준 좌표.",
+  "howTo": "5관 × 2실 = 10실 스위트. 각 슬롯은 한 관(앞방 + 1-2 비밀 문 뒤 뒷방)이다. 로컬 +z가 로툰다 입구, 경계면 z=0에 컨셉 비밀 문, -z 끝이 뒷방 정면벽. frontArtworks/backArtworks 는 각 방 로컬 벽 기준 좌표.",
   "axisNote": "로컬 (x, y, z) → 슬롯 프레임 → 월드 (angleDeg 회전).",
   "layoutRules": {
    "autoGrow": false,
@@ -34,9 +34,9 @@
   "id": "rotunda",
   "name": "중앙 로툰다",
   "radius": 9.0,
-  "wallHeight": 8.4,
-  "openingWidth": 5.0,
-  "openingHeight": 5.0,
+  "wallHeight": 15.0,
+  "openingWidth": 5.4,
+  "openingHeight": 6.6,
   "palette": {
    "floor": "#cfc6b4",
    "floorInlay": "#ad9b7e",
@@ -57,7 +57,7 @@
      "id": "course-kid",
      "icon": "🌿",
      "title": "은서랑 15분 산책",
-     "subtitle": "비밀 눈빛의 방 → 비밀 꽃 온실 → 정원 소원 분수대",
+     "subtitle": "눈빛의 방 → 꽃 온실 → 정원 소원 분수대",
      "minutes": 15,
      "stops": [
       {
@@ -132,8 +132,8 @@
   {
    "id": "sapphire",
    "index": "1-1",
-   "name": "비밀 눈빛의 방",
-   "shortName": "비밀 눈빛",
+   "name": "눈빛의 방",
+   "shortName": "눈빛",
    "hall": 1,
    "gem": "sapphire",
    "gemName": "사파이어",
@@ -147,7 +147,7 @@
     "preset": "uffizi",
     "glass": false,
     "width": 18,
-    "height": 6.4,
+    "height": 10.4,
     "frontDepth": 11,
     "backDepth": 11,
     "depth": 22,
@@ -285,8 +285,8 @@
     "doorX": 7.0
    },
    "front": {
-    "name": "1-1 비밀 눈빛의 방",
-    "shortName": "비밀 눈빛의 방",
+    "name": "눈빛의 방",
+    "shortName": "눈빛의 방",
     "line": "비밀 눈빛의 방이야! 그림 속 사람들이 무슨 말을 하는지 눈빛으로 읽어 볼까?",
     "objects": [
      "mona-lisa",
@@ -298,7 +298,7 @@
    },
    "back": {
     "id": "sapphire-b",
-    "name": "1-2 아이와 동물 친구들",
+    "name": "아이와 동물 친구들의 방",
     "shortName": "아이와 동물 친구들",
     "line": "여긴 아이와 동물 친구들의 방! 어떤 친구에게 먼저 인사하고 싶어?",
     "objects": [
@@ -309,7 +309,9 @@
      "monkey-self"
     ],
     "index": "1-2"
-   }
+   },
+   "doorSign": "아이와 동물 친구들의 방",
+   "doorTitle": "아이와 동물 친구들의 방"
   },
   {
    "id": "ruby",
@@ -329,7 +331,7 @@
     "preset": "orsay",
     "glass": false,
     "width": 19,
-    "height": 6.2,
+    "height": 10.2,
     "frontDepth": 12,
     "backDepth": 12,
     "depth": 24,
@@ -481,7 +483,7 @@
     }
    },
    "front": {
-    "name": "2-1 밤빛 축제의 방",
+    "name": "밤빛 축제의 방",
     "shortName": "밤빛 축제의 방",
     "line": "밤빛 축제의 방! 어두운 벽 속에서 빛나는 그림들을 찾아봐!",
     "objects": [
@@ -494,7 +496,7 @@
    },
    "back": {
     "id": "ruby-b",
-    "name": "2-2 별빛과 밤하늘의 방",
+    "name": "별빛과 밤하늘의 방",
     "shortName": "별빛과 밤하늘",
     "line": "별빛과 밤하늘의 방! 밤하늘 그림 속 소용돌이를 따라가 볼까?",
     "objects": [
@@ -505,7 +507,9 @@
      "ballet-class"
     ],
     "index": "2-2"
-   }
+   },
+   "doorSign": "별빛과 밤하늘의 방",
+   "doorTitle": "별빛과 밤하늘의 방"
   },
   {
    "id": "emerald",
@@ -525,7 +529,7 @@
     "preset": "met",
     "glass": false,
     "width": 19,
-    "height": 5.4,
+    "height": 10.0,
     "frontDepth": 12,
     "backDepth": 12,
     "depth": 24,
@@ -667,7 +671,7 @@
     }
    },
    "front": {
-    "name": "3-1 파도와 산수의 방",
+    "name": "파도와 산수의 방",
     "shortName": "파도와 산수의 방",
     "line": "파도와 산수의 방이야! 큰 파도와 고요한 산, 어느 쪽으로 먼저 걸어가 볼까?",
     "objects": [
@@ -680,7 +684,7 @@
    },
    "back": {
     "id": "emerald-b",
-    "name": "3-2 사계절 바람의 방",
+    "name": "사계절 바람의 방",
     "shortName": "사계절 바람",
     "line": "사계절 바람의 방! 봄·여름·가을·겨울이 어느 그림에 숨어 있을까?",
     "objects": [
@@ -691,7 +695,9 @@
      "plum-kameido"
     ],
     "index": "3-2"
-   }
+   },
+   "doorSign": "사계절 바람의 방",
+   "doorTitle": "사계절 바람의 방"
   },
   {
    "id": "amethyst",
@@ -711,7 +717,7 @@
     "preset": "moma",
     "glass": false,
     "width": 18,
-    "height": 7.2,
+    "height": 11.0,
     "frontDepth": 12,
     "backDepth": 12,
     "depth": 24,
@@ -865,7 +871,7 @@
     ]
    },
    "front": {
-    "name": "4-1 춤추는 색깔의 방",
+    "name": "춤추는 색깔의 방",
     "shortName": "춤추는 색깔의 방",
     "line": "춤추는 색깔의 방! 그림들이 어떤 음악을 들려주는지 들어 볼까?",
     "objects": [
@@ -878,7 +884,7 @@
    },
    "back": {
     "id": "amethyst-b",
-    "name": "4-2 꿈과 동물원의 방",
+    "name": "꿈과 동물원의 방",
     "shortName": "꿈과 동물원",
     "line": "꿈과 동물원의 방이야! 어떤 동물 친구가 우리를 기다리고 있을까?",
     "objects": [
@@ -889,13 +895,15 @@
      "i-and-village"
     ],
     "index": "4-2"
-   }
+   },
+   "doorSign": "꿈과 동물원의 방",
+   "doorTitle": "꿈과 동물원의 방"
   },
   {
    "id": "topaz",
    "index": "5-1",
-   "name": "비밀 꽃 온실",
-   "shortName": "비밀 꽃 온실",
+   "name": "꽃 온실",
+   "shortName": "꽃 온실",
    "hall": 5,
    "gem": "topaz",
    "gemName": "토파즈",
@@ -909,7 +917,7 @@
     "preset": "pavilion",
     "glass": true,
     "width": 19,
-    "height": 7.0,
+    "height": 10.6,
     "frontDepth": 12,
     "backDepth": 12,
     "depth": 24,
@@ -1098,8 +1106,8 @@
     ]
    },
    "front": {
-    "name": "5-1 비밀 꽃 온실",
-    "shortName": "비밀 꽃 온실",
+    "name": "꽃 온실",
+    "shortName": "꽃 온실",
     "line": "비밀 꽃 온실! 꽃들의 비밀을 다 찾으면 유리문이 열려!",
     "objects": [
      "poppies",
@@ -1111,7 +1119,7 @@
    },
    "back": {
     "id": "topaz-b",
-    "name": "5-2 세계 꽃 거장전 (더지)",
+    "name": "세계 꽃 거장전",
     "shortName": "세계 꽃 거장전",
     "line": "세계 꽃 거장전에 온 걸 환영해! 다섯 나라의 꽃 그림이 모여 있어!",
     "objects": [
@@ -1122,7 +1130,9 @@
      "wu-128"
     ],
     "index": "5-2"
-   }
+   },
+   "doorSign": "세계 꽃 거장전",
+   "doorTitle": "세계 꽃 거장전"
   },
   {
    "id": "garden",

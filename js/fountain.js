@@ -67,39 +67,45 @@ export function createFountainFX(holder, fountainLocal) {
   }
 
   // ── 비둘기 ──────────────────────────────────────────
-  const dove = new THREE.Group();
-  dove.visible = false;
   const white = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#dfe6ff', emissiveIntensity: 0.35, roughness: 0.45, metalness: 0.05 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 12), white);
-  body.scale.set(0.85, 0.8, 1.5);
-  dove.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), white);
-  head.position.set(0, 0.17, 0.26);
-  dove.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 8), new THREE.MeshStandardMaterial({ color: '#f2a23a', roughness: 0.6 }));
-  beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.15, 0.39);
-  dove.add(beak);
-  const doveWings = [];
-  for (const s of [-1, 1]) {
-    const wg = new THREE.Group();
-    wg.position.set(s * 0.12, 0.1, 0.02);
-    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), white);
-    wing.scale.set(1.5, 0.12, 0.6);
-    wing.position.x = s * 0.32;
-    wg.add(wing);
-    // 깃털 끝
-    for (let i = 0; i < 3; i++) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.26, 6), white);
-      f.rotation.z = -s * Math.PI / 2;
-      f.position.set(s * (0.6 + i * 0.03), 0, -0.12 + i * 0.12);
-      wg.add(f);
+  function buildDove() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 12), white);
+    body.scale.set(0.85, 0.8, 1.5);
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), white);
+    head.position.set(0, 0.17, 0.26);
+    g.add(head);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 8), new THREE.MeshStandardMaterial({ color: '#f2a23a', roughness: 0.6 }));
+    beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.15, 0.39);
+    g.add(beak);
+    const wings = [];
+    for (const s of [-1, 1]) {
+      const wg = new THREE.Group();
+      wg.position.set(s * 0.12, 0.1, 0.02);
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), white);
+      wing.scale.set(1.5, 0.12, 0.6);
+      wing.position.x = s * 0.32;
+      wg.add(wing);
+      for (let i = 0; i < 3; i++) {
+        const f = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.26, 6), white);
+        f.rotation.z = -s * Math.PI / 2;
+        f.position.set(s * (0.6 + i * 0.03), 0, -0.12 + i * 0.12);
+        wg.add(f);
+      }
+      g.add(wg);
+      wings.push({ wg, side: s });
     }
-    dove.add(wg);
-    doveWings.push({ wg, side: s });
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 8), white);
+    tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.02, -0.36); tail.scale.y = 0.35;
+    g.add(tail);
+    return { g, wings, head };
   }
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 8), white);
-  tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.02, -0.36); tail.scale.y = 0.35;
-  dove.add(tail);
+
+  const doveParts = buildDove();
+  const dove = doveParts.g;
+  const doveWings = doveParts.wings;
+  dove.visible = false;
   // 부리에 문 소원 두루마리(빛나는 종이)
   const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 8),
     new THREE.MeshStandardMaterial({ color: '#fff3c8', emissive: '#ffd86b', emissiveIntensity: 1.2, roughness: 0.4 }));
@@ -112,6 +118,27 @@ export function createFountainFX(holder, fountainLocal) {
   dove.scale.setScalar(1.5);
   fx.add(dove);
 
+  // ── 분수대 둘레를 걷는 비둘기들 ─────────────────────────
+  const walkers = [];
+  const walkerCount = 5;
+  for (let i = 0; i < walkerCount; i++) {
+    const d = buildDove();
+    const sc = 0.62 + (i % 3) * 0.06;
+    d.g.scale.setScalar(sc);
+    const st = {
+      g: d.g, wings: d.wings, head: d.head, sc,
+      ang: (i / walkerCount) * Math.PI * 2 + rnd() * 0.5,
+      rad: 2.7 + rnd() * 1.5,
+      speed: (0.18 + rnd() * 0.14) * (rnd() > 0.5 ? 1 : -1),
+      phase: rnd() * 6.28,
+      peck: 0, peckNext: 1.5 + rnd() * 4,
+      hop: 0, hopNext: 3 + rnd() * 5
+    };
+    d.g.position.set(Math.cos(st.ang) * st.rad, 0, Math.sin(st.ang) * st.rad);
+    fx.add(d.g);
+    walkers.push(st);
+  }
+
   let flyT = -1;
   let flyStart = 0;
   const flyDur = 6.5;
@@ -123,6 +150,30 @@ export function createFountainFX(holder, fountainLocal) {
   }
 
   function update(dt, t) {
+    // 분수대 둘레를 서성이는 비둘기들
+    for (const w of walkers) {
+      w.ang += w.speed * dt;
+      w.rad += Math.sin(t * 0.6 + w.phase) * dt * 0.25;
+      w.rad = Math.max(2.5, Math.min(4.4, w.rad));
+      const px = Math.cos(w.ang) * w.rad, pz = Math.sin(w.ang) * w.rad;
+      // 끄덕이며 걷기 • 가끔 쪼기 • 가끔 통통 뛰기
+      w.peckNext -= dt;
+      if (w.peckNext <= 0 && w.peck <= 0) { w.peck = 0.9; w.peckNext = 2.5 + Math.random() * 5; }
+      if (w.peck > 0) w.peck -= dt;
+      w.hopNext -= dt;
+      if (w.hopNext <= 0 && w.hop <= 0) { w.hop = 0.45; w.hopNext = 4 + Math.random() * 6; }
+      if (w.hop > 0) w.hop -= dt;
+      const peck = w.peck > 0 ? Math.sin((1 - w.peck / 0.9) * Math.PI) : 0;
+      const hop = w.hop > 0 ? Math.sin((1 - w.hop / 0.45) * Math.PI) : 0;
+      const bob = Math.abs(Math.sin(t * 7 + w.phase)) * 0.012;
+      w.g.position.set(px, 0.23 * w.sc + bob + hop * 0.1, pz);
+      // 진행 방향으로 몸을 돌린다 (원의 접선)
+      w.g.rotation.y = -w.ang - Math.PI / 2 * Math.sign(w.speed || 1);
+      w.g.rotation.x = peck * 0.45;
+      w.head.rotation.x = peck * 0.9;
+      // 날개는 접어 두고, 통통 뛸 때만 살짝 편다
+      for (const wg of w.wings) wg.wg.rotation.z = wg.side * (-1.28 + (hop > 0 ? 1.1 * hop : 0));
+    }
     // 물속 보석 반짝임
     for (const g of gems) {
       const u = g.userData;
@@ -156,7 +207,7 @@ export function createFountainFX(holder, fountainLocal) {
   }
 
   return {
-    group: fx, gems, dove,
+    group: fx, gems, dove, walkers,
     addGem, hydrate, fly, update,
     get flying() { return flyT >= 0; },
     get gemCount() { return gems.length; }

@@ -1,4 +1,36 @@
 {
-  "_note": "living/ 폴더에 있는 움직이는 그림 mp4 목록. living/{작품ID}.mp4 를 추가하면 files 배열에 작품ID 를 함께 적는다.",
-  "files": []
+  "_note": "living/ 폴더의 움직이는 그림. files = 작품 기본 영상(액자에서 자동 재생), stories = 이야기마다 매핑된 영상(도슨트의 '이 작품에 저장한 이야기'에서 라디오로 고르면 벽 액자에서 재생). 시트 녹음 원본은 공개 저장소에 올리지 않고 전사문·메모만 연결한다.",
+  "files": ["great-wave", "mona-lisa", "dance"],
+  "stories": [
+    {
+      "id": "sheet-great-wave",
+      "art": "great-wave",
+      "title": "가나가와 앞바다의 큰 파도 이야기",
+      "memo": "파도가 출렁이며 배가 보였다 안 보였다 하고, 파도 사이로 인어공주가 살짝 모습을 드러내요",
+      "transcript": "파도가 엄청 쳐서 배가 보였다 안 보였다 하고 파도 사이로 인어공주가 보이기도 해",
+      "video": "living/great-wave.mp4",
+      "source": "시트 녹음",
+      "ts": "2026-12-17"
+    },
+    {
+      "id": "sheet-mona-lisa",
+      "art": "mona-lisa",
+      "title": "모나리자 미소의 비밀",
+      "memo": "바람이 불면 베일이 흔들리고 미소가 번져요",
+      "transcript": "모나리자는 바람이 불 때만 웃는대요",
+      "video": "living/mona-lisa.mp4",
+      "source": "시트 메모",
+      "ts": "2026-12-17"
+    },
+    {
+      "id": "sheet-dance",
+      "art": "dance",
+      "title": "춤 이야기",
+      "memo": "다섯 사람이 손을 잡고 강강술래처럼 빙글빙글 돌아요",
+      "transcript": "강강 수월레 처럼 돌아가게 만들어주세요",
+      "video": "living/dance.mp4",
+      "source": "시트 메모",
+      "ts": "2026-12-17"
+    }
+  ]
 }

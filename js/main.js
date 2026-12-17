@@ -92,7 +92,7 @@ async function boot() {
     if (corr) holder.add(corr);
     scene.add(holder);
     slotHolders[slot.id] = holder;
-    setLoad(0.2 + 0.5 * (i + 1) / layout.slots.length, `${slot.index} ${slot.name} 짓는 중…`);
+    setLoad(0.2 + 0.5 * (i + 1) / layout.slots.length, `${slot.name} 짓는 중…`);
   });
 
   scene.add(buildSurroundings(layout, deps));
@@ -192,6 +192,7 @@ async function boot() {
   // 움직이는 그림( living/{id}.mp4 ) 관리
   living = new LivingManager({ frameByArt, renderer });
   living.enabled = progress.state.livingOn !== false;
+  living.loadManifest().catch(() => { });   // 이야기 목록(시트 이야기·전사문)을 미리 불러 둔다
 
   player = new Player(camera, layout, deps.areas);
   player.obstacles = collectObstacles(layout);
@@ -206,11 +207,12 @@ async function boot() {
   imgLoader = new ImageLoader({ maxSize: maxTex, concurrency: IS_TOUCH ? 2 : 3 });
 
   ui = createUI({
-    layout, artworks: artData, progress,
+    layout, artworks: artData, progress, living,
     goToArt, goToZone,
     actions: {
       onSolved, tryDoor, openDoor, onStorySaved, onFountainThrow, onWishMade, onFountainOpen,
-      onModeChanged, onFriendToggle, onLivingToggle, onTeleport: (zoneId) => goToZone(zoneId, true)
+      onModeChanged, onFriendToggle, onLivingToggle, onStorySelect,
+      onTeleport: (zoneId) => goToZone(zoneId, true)
     }
   });
   ui.updateHud();
@@ -334,6 +336,22 @@ async function boot() {
       }));
     },
     goToZone, goToArt, openArt: (id) => openArtById(id),
+    // 검증용: 특정 작품 정면에 서서 바라보기
+    lookAtArt(artId, dist = 4.0) {
+      const e = deps.interactiveArt.find((x) => x.artId === artId && !x.sculpture);
+      if (!e) return null;
+      e.mesh.updateMatrixWorld(true);
+      const wp = new THREE.Vector3(); e.mesh.getWorldPosition(wp);
+      const n = new THREE.Vector3(); e.mesh.getWorldDirection(n);
+      if (Math.abs(n.x) + Math.abs(n.z) < 0.01) n.set(0, 0, 1);
+      const px = wp.x + n.x * dist, pz = wp.z + n.z * dist;
+      player.pos.x = px; player.pos.z = pz;
+      player.faceTo(wp.x, wp.z);
+      player.pitch = Math.atan2(wp.y - player.eye, dist) * 0.92;
+      player.mode = 'free'; player.seatedBase = null; player.route = null; player.bob = 0;
+      player.applyCamera();
+      return { x: px, z: pz };
+    },
     solvePuzzle(artId) { return onSolved(artId); },
     tryDoor, openDoor,
     setMode(m) { ui.setMode(m); },
@@ -478,7 +496,7 @@ function tryDoor(slotId) {
   const ids = frontArtIds(slot);
   const n = ids.filter((id) => progress.isSolved(id)).length;
   if (n >= 5) { openDoor(slotId, false); return; }
-  ui.toast(`🔒 ${slot.index} ${slot.name} · 관찰 퍼즐 ${n}/5 — 모두 풀면 문이 열려요`);
+  ui.toast(`🔒 ${slot.name} · 관찰 퍼즐 ${n}/5 — 모두 풀면 문이 열려요`);
   friend.say(`아직 문이 잠겨 있어! 이 방의 그림 5개 퍼즐을 다 풀어 보자! (${n}/5)`, 3600);
 }
 
@@ -542,7 +560,16 @@ function loadArt(artId, zoneId) {
   const primary = art.image;
   const secondary = art.proxy || null;
   return imgLoader.load(primary, secondary).then((res) => {
-    if (!res) return null;
+    if (!res) {
+      // 모바일에서 한 번 실패한 그림이 영원히 빈 액자로 남지 않도록 스스로 다시 시도한다
+      artRetry[artId] = (artRetry[artId] || 0) + 1;
+      if (artRetry[artId] <= 3) {
+        const wait = 900 * artRetry[artId];
+        setTimeout(() => { if (!(frameByArt[artId] || []).some((f) => f.userData.__loaded)) loadArt(artId, zoneId).catch(() => { }); }, wait);
+      }
+      return null;
+    }
+    artRetry[artId] = 0;
     return new Promise((resolve) => {
       requestAnimationFrame(() => {
         frames.forEach((f) => {
@@ -568,6 +595,7 @@ function prefetchZone(zoneId) {
     && !(frameByArt[id] || []).some((f) => f.userData && f.userData.__loaded));
   if (!ids.length) { zoneState[zoneId] = 'loaded'; zoneLoadedAt[zoneId] = performance.now(); return; }
   zoneState[zoneId] = 'loading';
+  zoneStartedAt[zoneId] = performance.now();
   const seq = ids.reduce(
     (p, id) => p.then(() => loadArt(id, zoneId).catch(() => null)).then(() => new Promise((r) => setTimeout(r, 90))),
     Promise.resolve()
@@ -584,11 +612,16 @@ function prefetchZone(zoneId) {
 }
 
 function ensureZone(zoneId) {
-  if (!zoneId || zoneState[zoneId] === 'loading' || zoneState[zoneId] === 'loaded') return;
+  if (!zoneId) return;
+  const started = zoneStartedAt[zoneId] || 0;
+  // 'loading' 이 오래 굳어 있으면(중간에 요청이 끊긴 경우) 다시 시작한다
+  if (zoneState[zoneId] === 'loading' && performance.now() - started < 20000) return;
+  if (zoneState[zoneId] === 'loaded') return;
   const ids = (zoneArt[zoneId] || []).filter((id) => artData[id] && artData[id].image);
   const zone = deps.zones[zoneId];
   if (!ids.length) { zoneState[zoneId] = 'loaded'; return; }
   zoneState[zoneId] = 'loading';
+  zoneStartedAt[zoneId] = performance.now();
   const quiet = performance.now() < 4000;
   if (!quiet) ui.toast(`${zone ? zone.name : ''} · 그림 ${ids.length}점 불러오는 중`);
   const seq = ids.reduce(
@@ -610,6 +643,20 @@ function ensureZone(zoneId) {
 }
 
 const zoneLoadedAt = {};
+const zoneStartedAt = {};
+const artRetry = {};
+// 빈 액자 감시: 현재 방의 그림 중 아직 안 걸린 것이 있으면 몇 초마다 조용히 다시 불러온다
+let lastHealCheck = 0;
+function healZone(zoneId) {
+  const ids = (zoneArt[zoneId] || []).filter((id) => artData[id] && artData[id].image);
+  const missing = ids.filter((id) => !(frameByArt[id] || []).some((f) => f.userData.__loaded));
+  if (!missing.length) return;
+  if (zoneState[zoneId] === 'loading' && performance.now() - (zoneStartedAt[zoneId] || 0) < 12000) return;
+  for (const id of missing) {
+    if ((artRetry[id] || 0) > 4) continue;
+    loadArt(id, zoneId).catch(() => { });
+  }
+}
 // 메모리를 아끼려 최근에 본 방 3개(현재 포함)만 텍스처를 유지하고 오래된 방은 원본 텍스처를 놓아준다.
 function evictFarZones(keepId) {
   const loaded = Object.keys(zoneState).filter((z) => zoneState[z] === 'loaded' && z !== keepId && z !== 'rotunda');
@@ -643,11 +690,8 @@ function enterZone(zoneId, first) {
   if (zoneId && !/-b$/.test(zoneId) && deps.zones[zoneId + '-b']) {
     setTimeout(() => prefetchZone(zoneId + '-b'), 180);
   }
-  document.querySelector('#zone-badge b').textContent = z.name;
-  const sub = z.id === 'rotunda' ? '5관 × 2실 10개의 방 · 정원 분수대' :
-    (z.outdoor ? '야외 · 소원 분수대와 조각 정원' :
-      `${z.index ? z.index + ' · ' : ''}${z.zone === 'back' ? '비밀 문 뒤 방' : (z.model || '')}`);
-  document.querySelector('#zone-badge span').textContent = sub;
+  document.querySelector('#zone-badge b').textContent = '전체 맵 ON';
+  document.querySelector('#zone-badge span').textContent = z.name;
   if (!first) {
     ui.showBanner(z.name, z.id === 'rotunda' ? '평면도에서 방을 눌러 바로 이동할 수 있어요' : (z.line || ''));
     if (z.line && friend && z.id !== 'rotunda' && z.id !== 'garden') friend.say(z.line, 5600);
@@ -895,7 +939,9 @@ function wireInput(pickables) {
         }
       }
     } else if (pick.kind === 'fountain') {
-      onFountainOpen();
+      // 소원 분수대 팝업은 정원에 있을 때 분수대를 눌렀을 때만 뜬다
+      if (player.zoneId() === 'garden') onFountainOpen();
+      else ui.toast('🌳 정원으로 걸어가 분수대를 눌러 보세요');
     }
     return true;
   }
@@ -972,7 +1018,12 @@ function wireButtons() {
   const livingBtn = document.getElementById('btn-living');
   if (livingBtn) livingBtn.addEventListener('click', () => onLivingToggle());
   const wishBtn = document.getElementById('btn-wish');
-  if (wishBtn) wishBtn.addEventListener('click', () => onFountainOpen());
+  if (wishBtn) wishBtn.addEventListener('click', () => {
+    // 버튼은 정원으로 데려다주기만 한다. 팝업은 정원 분수대를 눌렀을 때만.
+    if (player.zoneId() === 'garden') { ui.toast('분수대를 눌러 소원을 빌어 보세요'); return; }
+    goToZone('garden', true);
+    ui.toast('🌳 정원에 도착했어요 · 분수대를 눌러 주세요');
+  });
   // 시점 토글(은서 3인칭 ↔ 1인칭)
   const viewBtn = document.getElementById('btn-view');
   if (viewBtn) viewBtn.addEventListener('click', () => setView(player.view === 'third' ? 'first' : 'third'));
@@ -1122,6 +1173,17 @@ function onStorySaved() {
   friend.celebrate('이야기를 들려줘서 고마워! 📖 스토리북 도장을 받았어!');
 }
 
+// 도슨트의 '이 작품에 저장한 이야기' 라디오 선택 → 그 이야기의 움직이는 그림을 벽 액자에서 재생
+function onStorySelect(artId, storyId) {
+  if (!living) return;
+  const story = storyId ? living.storiesFor(artId).find((s) => s.id === storyId) : null;
+  living.selectStory(artId, storyId || null).then(() => {
+    if (!storyId) { ui.toast('🖼 원래 그림으로 돌아왔어요'); return; }
+    if (story && story.video) ui.toast(`🎬 벽면 액자에서 《${story.title}》이(가) 움직여요`);
+    else ui.toast('🎙️ 이 이야기는 녹음만 있어요 · 벽면은 원래 그림이에요');
+  }).catch(() => { });
+}
+
 function onResize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1207,6 +1269,10 @@ function animate() {
       enterZone(zid);
     }
     if (zid) ensureZone(zid);
+    if (zid && zid !== 'rotunda' && zid !== 'garden' && now - lastHealCheck > 3500) {
+      lastHealCheck = now;
+      healZone(zid);
+    }
   }
 
   // 그림 근처를 지나가면 별빛 친구가 호기심 질문을 던진다

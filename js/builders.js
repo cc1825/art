@@ -119,8 +119,9 @@ export function buildArtworkFrame(art, style, heightM, mats) {
   const ratio = art.ratio || 0.8;
   const group = new THREE.Group();
   // 모든 액자가 같은 플레이스홀더 텍스처 하나를 공유한다 (50점 텍스처 메모리 절약)
-  if (!_sharedPlaceholder) _sharedPlaceholder = TEX.labelCard('명화', '', '#2f3338', '이미지 불러오는 중');
-  const placeholderColor = new THREE.Color(art.cardColor || '#ffffff');
+  // 어두운 '명화' 카드 대신 밝은 갤러리 카드 — 잠긐 불러오는 동안에도 깨진 액자처럼 보이지 않게
+  if (!_sharedPlaceholder) _sharedPlaceholder = TEX.labelCard('그림 거는 중', '잠시만요', '#efe7d8', '이야기 미술관');
+  const placeholderColor = new THREE.Color('#ffffff');
   const planeMat = new THREE.MeshStandardMaterial({
     map: _sharedPlaceholder,
     color: placeholderColor.clone(),
@@ -332,7 +333,7 @@ export function buildRotunda(layout, slots, mats, deps) {  const R = layout.rotu
     door.add(box(0.3, R.openingHeight, 0.36, frameMat, -hw - 0.15, R.openingHeight / 2, 0));
     door.add(box(0.3, R.openingHeight, 0.36, frameMat, hw + 0.15, R.openingHeight / 2, 0));
     door.add(box(R.openingWidth + 0.64, 0.3, 0.36, frameMat, 0, R.openingHeight + 0.15, 0));
-    const label = signPlane(`${s.index} ${s.name}`, s.model, 3.1, 0.66, R.openingHeight + 0.62);
+    const label = signPlane(s.name, s.model, 3.1, 0.66, R.openingHeight + 0.62);
     door.add(label);
     g.add(door);
   }
@@ -404,22 +405,7 @@ export function buildRotunda(layout, slots, mats, deps) {  const R = layout.rotu
   deps.interactives.push({ mesh: kioskHit, kind: 'kiosk', label: '관람 코스 안내' });
   g.add(kiosk);
 
-  // 로툰다 벤치
-  for (const ang of [30, 210]) {
-    const b = buildBench(3.0, { metal: true }, mats);
-    const a = ang * D2R;
-    b.position.set(Math.cos(a) * 5.7, 0, Math.sin(a) * 5.7);
-    b.rotation.y = -a + Math.PI / 2;
-    g.add(b);
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.0, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.set(b.position.x, 0.5, b.position.z);
-    hit.rotation.y = b.rotation.y;
-    g.add(hit);
-    deps.seats.push({
-      hit, seatPos: V(b.position.x, 0.52, b.position.z),
-      facing: b.rotation.y + Math.PI, label: '로툰다 벤치', zoneId: 'rotunda', len: 3.0
-    });
-  }
+  // 중앙 로툰다는 비워 둔다 (벤치 없음) — 트인 홀에서 방으로 걸어 들어가는 동선만
 
   const lamp = new THREE.PointLight('#fff2dc', 1, 28, 1.5);
   lamp.position.set(0, H - 1.4, 0);
@@ -595,7 +581,7 @@ function buildShell(slot, mats, deps) {
     g.add(box(0.2, DOOR_H, 0.44, frameMat, -DOOR_W / 2 - 0.1, DOOR_H / 2, D / 2 + 0.04));
     g.add(box(0.2, DOOR_H, 0.44, frameMat, DOOR_W / 2 + 0.1, DOOR_H / 2, D / 2 + 0.04));
     g.add(box(DOOR_W + 0.4, 0.24, 0.44, frameMat, 0, DOOR_H + 0.12, D / 2 + 0.04));
-    const label = signPlane(`${slot.index} ${slot.name}`, slot.model, 3.8, 0.72, 0);
+    const label = signPlane(slot.name, slot.model, 3.8, 0.72, 0);
     label.position.set(0, DOOR_H + 0.78, D / 2 - 0.18);
     label.rotation.y = Math.PI;
     g.add(label);
@@ -1250,7 +1236,7 @@ function buildSuite(slot, layout, mats, deps) {
     g.add(box(0.2, DOOR_H, 0.44, frameMat, -DOOR_W / 2 - 0.1, DOOR_H / 2, zEnt + 0.04));
     g.add(box(0.2, DOOR_H, 0.44, frameMat, DOOR_W / 2 + 0.1, DOOR_H / 2, zEnt + 0.04));
     g.add(box(DOOR_W + 0.4, 0.24, 0.44, frameMat, 0, DOOR_H + 0.12, zEnt + 0.04));
-    const label = signPlane(`${slot.index} ${slot.name}`, slot.model, 3.8, 0.72, 0);
+    const label = signPlane(slot.name, slot.model, 3.8, 0.72, 0);
     label.position.set(0, DOOR_H + 0.78, zEnt - 0.18);
     label.rotation.y = Math.PI;
     g.add(label);
