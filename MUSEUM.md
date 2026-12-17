@@ -217,6 +217,6 @@ git push origin main && git push origin main:gh-pages
 ### 검증 (2026-12-17 · 로컬 + 라이브)
 | 스크립트 | 결과 | 내용 |
 |---|---|---|
-| `_tests/_verify_feedback.py` | 8/8 | 로툰다 벤치 0 · 맵 칩 `전체 맵 ON`+현위치 · 층고 15m/10~11m · HUD 그래픽 · 3-1 문 열림(p=1) · 뒷방 5점 로딩 · 비둘기 5마리 · 도슨트 이야기 라디오 · 선택한 이야기 영상이 벽 액자에서 재생 · 콘솔 에러 0 |
+| `_tests/_verify_feedback.py` | 9/9 | 로툰다 벤치 0 · 맵 칩 `전체 맵 ON`+현위치 · 층고 15m/10~11m · HUD 그래픽 · 3-1 문 열림(p=1) · 뒷방 5점 로딩 · 비둘기 5마리 · 도슨트 이야기 라디오 · 선택한 이야기 영상이 벽 액자에서 재생 · 콘솔 에러 0 |
 | `_tests/_verify_live_feedback.py` | 통과 | 라이브(cc1825.github.io/museum) 새 퍼즐·이야기 3편·라디오·벽면 영상·콘솔 에러 0 |
-| `_tests/_shots_feedback.py` | 9장 | `downloads/fb_01~09_*.png` (로툰다·어두운 방·천장/간판·미닫이문 열림·뒷방·비둘기·도슨트 이야기·벽면 영상·데스크톱) |
+| `_tests/_shots_feedback.py` · `_tests/_shots_closeups.py` · `_tests/_verify_doors_live.py` | 13장 | `downloads/fb_01~13_*.png` (로툰다·어두운 방·천장/간판·미닫이문 열림·뒷방·비둘기·도슨트 이야기·벽면 영상·데스크톱) |
