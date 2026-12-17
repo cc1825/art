@@ -6,6 +6,17 @@ import { buildSecretDoor, buildDoubleGlassDoors, SECRET_DOOR_W, SECRET_DOOR_H } 
 
 const D2R = Math.PI / 180;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+// 미술관 큐레이션 기준: 액자 아랫변을 눈높이(HANG_BOTTOM)에 맞춰 건다.
+// 층고가 10~11m 로 높아도 그림이 벽 가운데로 떠오르지 않게, 벽 높이 비율(v)이 아니라
+// 사람 눈높이를 기준으로 삼는다. 데이터에서 v 를 0.5 가 아니게 준 작품만 비율을 그대로 쓴다.
+const HANG_BOTTOM = 1.45;
+export function hangHeight(H, h, v) {
+  const byEye = HANG_BOTTOM + h / 2;
+  const want = (v != null && Math.abs(v - 0.5) > 1e-6) ? v * H : byEye;
+  const lo = h / 2 + 0.35;                 // 바닥에서 최소 35cm
+  const hi = H - 0.45 - h / 2;             // 천장 몰딩 아래로
+  return Math.min(hi, Math.max(lo, want));
+}
 const CORRIDOR_W = 4.6;
 const CORRIDOR_H = 5.0;
 const DOOR_W = 4.6;
@@ -1318,6 +1329,7 @@ function buildSuite(slot, layout, mats, deps) {
       // 앞방의 Wall-1 은 두께 있는 경계벽(비밀 문 벽)이라 벽 표면 앞으로 살짝 띄운다
       if (!/-b$/.test(zoneId) && (a.wall || 'Wall-1') === 'Wall-1') pl.pos.z += 0.14;
       const h = Math.min(a.height || art.defaultHeight || 2.2, H - 1.2);
+      pl.pos.y = hangHeight(H, h, a.v);
       const frame = buildArtworkFrame({ ...art, id: a.art }, a.style || 'gold', h, mats);
       frame.position.copy(pl.pos);
       frame.rotation.y = pl.rotY;
@@ -1559,6 +1571,7 @@ function buildSlotLegacy(slot, layout, mats, deps) {
     if (!art) continue;
     const pl = wallPlacement(r, a.wall, a.u, a.v, a.height);
     const h = Math.min(a.height || art.defaultHeight || 2.2, H - 1.2);
+    pl.pos.y = hangHeight(H, h, a.v);
     const frame = buildArtworkFrame({ ...art, id: a.art }, a.style || 'gold', h, mats);
     frame.position.copy(pl.pos);
     frame.rotation.y = pl.rotY;
