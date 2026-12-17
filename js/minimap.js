@@ -227,10 +227,8 @@ export class Minimap {
   _click(e) {
     const rect = this.canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const { s, ox, oz, to } = this._fit();
-    const b = this.bounds;
-    const wx = b.minX + (mx - ox) / s, wz = b.minZ + (my - oz) / s;
-    let bestZone = null, bestPt = null;
+    const { s, to } = this._fit();
+    let bestZone = null;
     // 정확히 어느 방(앞/뒷)인지 폴리곤으로 먼저 본다
     for (const z of this.zones) {
       const sub = z.split ? ['front', 'back'] : ['front'];
@@ -239,7 +237,6 @@ export class Minimap {
         const poly = this._polyWorld(z, loc).map(([px, pz]) => to(px, pz));
         if (this._inPoly(mx, my, poly)) {
           bestZone = which === 'back' ? z.slot.id + '-b' : z.slot.id;
-          bestPt = { x: wx, z: wz };
           break;
         }
       }
@@ -256,7 +253,8 @@ export class Minimap {
     }
     const [rx, rz] = to(0, 0);
     if (Math.hypot(rx - mx, rz - my) < this.layout.rotunda.radius * s) bestZone = 'rotunda';
-    if (bestZone && this.onWarp) this.onWarp(bestZone, bestPt);
+    // 클릭한 지점이 아니라 그 방의 입구 자세(yaw 포함)로 이동한다
+    if (bestZone && this.onWarp) this.onWarp(bestZone);
   }
 
   _inPoly(x, y, poly) {

@@ -201,7 +201,7 @@ async function boot() {
   player.cameraClear = (x, z) => insideMuseum(x, z);
   player.view = 'third';
 
-  minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId, worldPt) => goToZone(zoneId, true, worldPt), deps.surroundings);
+  minimap = new Minimap(document.getElementById('minimap'), layout, layout.slots, (zoneId) => goToZone(zoneId, true), deps.surroundings);
 
   const maxTex = IS_TOUCH ? 448 : 576;
   imgLoader = new ImageLoader({ maxSize: maxTex, concurrency: IS_TOUCH ? 2 : 3 });
@@ -247,6 +247,7 @@ async function boot() {
 
   window.__museum = {
     get zone() { return player.zoneId(); },
+    get minimap() { return minimap; },
     get pos() { return { ...player.pos }; },
     camera,
     get eyeY() { return camera.position.y; },
@@ -793,40 +794,69 @@ function zoneAt(x, z) {
   return best;
 }
 
-function goToZone(zoneId, warp, worldPt) {
+/* ── 방 입장 자세 ──────────────────────────────────────────
+   미니맵으로 방에 들어갈 때는 클릭한 지점이 아니라 '그 방 입구 안쪽'에 서서
+   방 안쪽(로컬 -z, 대표작이 걸린 정면 벽)을 정면으로 바라본다.
+   · 로컬 +z 가 로툰다 쪽 입구, -z 가 방 안쪽이다.
+   · 플레이어의 앞 방향은 (-sin yaw, -cos yaw) 이므로 로컬 -z 를 보는 yaw 는 slot.rotY 그대로다.
+   · 입구벽(정면방·정원) 또는 경계벽(뒷방) 안쪽으로 ENTRY_INSET 만큼 들어온 중심 축에서 pitch 0. */
+const ENTRY_INSET = 3.0;
+function zoneEntryPose(zoneId) {
+  const z = deps.zones[zoneId];
+  if (!z) return null;
+  if (zoneId === 'rotunda') {
+    // 로툰다: 정원 쪽 출입구 안쪽(시작 지점)에서 홀 안쪽(-z)을 바라보는 시점
+    return {
+      x: layout.player.start[0], z: layout.player.start[2],
+      yaw: (layout.player.yawDeg || 0) * Math.PI / 180, pitch: 0
+    };
+  }
+  const slotId = z.slotId || zoneId;
+  const tf = slotById[slotId];
+  const slot = layout.slots.find((s) => s.id === slotId);
+  if (!tf || !slot) return null;
+  const r = slot.room;
+  let lz;
+  if (z.zone === 'back') {
+    const pz = r.depth / 2 - (r.frontDepth || 0);   // 앞방/뒷방 경계벽 z
+    lz = pz - ENTRY_INSET;                        // 비밀 문 안쪽, 뒷방 중심 축
+  } else {
+    lz = r.depth / 2 - ENTRY_INSET;               // 복도에서 들어온 입구벽 안쪽 (정원 출입 아치 포함)
+  }
+  const [x, wz] = localToWorld(tf, 0, lz);
+  return { x, z: wz, yaw: tf.rotY, pitch: 0 };
+}
+
+function goToZone(zoneId, warp) {
   const z = deps.zones[zoneId];
   if (!z) return;
   ui.close();
   if (!zoneUnlocked(zoneId)) return;
   if (warp && flight && flight.on) flight.reset(true);
-  let target;
-  if (warp && worldPt && player.isWalkable(worldPt.x, worldPt.z)) {
-    target = [worldPt.x, worldPt.z];
-  } else if (zoneId === 'rotunda') {
-    target = [0, 1.5];
-  } else if (z.outdoor) {
-    target = localToWorld(slotById[z.id], 0, 6.5);
-  } else {
-    const slot = layout.slots.find((s) => s.id === (z.slotId || zoneId));
-    const lc = z.localCenter || [0, slot.room.depth / 2 - 2.4];
-    target = localToWorld(slotById[slot.id], lc[0], lc[1] + (z.zone === 'back' ? 0 : 0));
-  }
   if (warp) {
+    const pose = zoneEntryPose(zoneId);
+    if (!pose) return;
     if (player.mode === 'seated') { player.standUp(); ui.hideSitCard(); }
     player.route = null; player.routeOnArrive = null;
     player.mode = 'free'; player.vel.x = player.vel.z = 0;
-    player.pos.x = target[0]; player.pos.z = target[1];
-    player.pitch = 0; player.bob = 0;
-    if (zoneId !== 'rotunda' && z.worldCenter) {
-      const distC = Math.hypot(z.worldCenter[0] - target[0], z.worldCenter[1] - target[1]);
-      if (distC > 0.5) player.faceTo(z.worldCenter[0], z.worldCenter[1]);
-    }
+    player.pos.x = pose.x; player.pos.z = pose.z;
+    player.yaw = pose.yaw; player.pitch = pose.pitch; player.bob = 0;
     player.applyCamera();
     ensureZone(zoneId);
     enterZone(zoneId);
     currentZoneShown = zoneId;
     ui.toast(`${z.name} · 바로 이동`);
     return;
+  }
+  let target;
+  if (zoneId === 'rotunda') {
+    target = [0, 1.5];
+  } else if (z.outdoor) {
+    target = localToWorld(slotById[z.id], 0, 6.5);
+  } else {
+    const slot = layout.slots.find((s) => s.id === (z.slotId || zoneId));
+    const lc = z.localCenter || [0, slot.room.depth / 2 - 2.4];
+    target = localToWorld(slotById[slot.id], lc[0], lc[1]);
   }
   const route = routeFromTo(player.pos.x, player.pos.z, target[0], target[1], zoneId);
   player.walkTo(route, {

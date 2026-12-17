@@ -273,3 +273,26 @@ git push origin main && git push origin main:gh-pages
 | `_tests/_smoke.py` | 통과 | 모바일 부팅·존 이름·콘솔 오류 0 |
 | 라이브 확인 | 통과 | `https://cc1825.github.io/museum/` 에서 `museum_layout_*.png` 와 같은 화면(`downloads/live_layout_*.png`) · 콘솔 오류 0 |
 > GitHub Pages 설정은 `main` / 루트라 `gh-pages` 브랜치가 없다 — `main` 푸시가 곧 배포다.
+
+## 2026-12-17 미니맵 입장 시선 방향 수정 (적용됨)
+
+피드백: "모든 방은 맵을 통해 입장하면 들어서는 방향의 정면이 보이게 세팅해줘. 지금 어떤 방은 문에 걸려있는 간판을 향하게 되어서 직진하면 방 밖으로 나가게 되거든"
+
+### 원인
+- 미니맵 클릭은 **클릭한 월드 좌표로 순간이동한 뒤 그 구역의 `worldCenter`(방 중앙)를 바라보게** 되어 있었다(`goToZone` warp의 `faceTo(z.worldCenter)`).
+- 방 중심보다 안쪽을 클릭하면 시선이 입구 쪽(로컬 +z, 문 위 간판)을 향해 W 를 누르면 방 밖으로 걸어 나갔다. 정원도 같은 이유로 중앙을 향해 있었다.
+
+### 수정 (`js/main.js` `zoneEntryPose`, `js/minimap.js`)
+- 미니맵으로 입장하면 클릭 지점이 아니라 **그 방 입구 안쪽 중심 축**에 선다 — 입구벽/경계벽에서 3m 안쪽(`ENTRY_INSET = 3.0`), 로컬 `(0, lz)`.
+  - 앞방·정원: `lz = depth/2 − 3` · 뒷방: `lz = pz − 3` (`pz = depth/2 − frontDepth`, 경계벽)
+  - 로툰다: 시작 지점 `(0, 5.2)` 에서 홀 안쪽(−z) — 첫 화면과 같은 구도.
+- 시선은 **방 안쪽(로컬 −z)** 으로 정확히: `yaw = slot.rotY`, `pitch = 0`
+  (플레이어 전방 = (−sin yaw, −cos yaw) = 로컬 −z → 대표작이 걸린 정면 벽/안쪽 공간).
+- 은서 3인칭·1인칭 모두 같은 yaw 를 쓰므로 입장 직후 정면이 보인다. `minimap.onWarp(zoneId)` 로 클릭 좌표 전달은 제거.
+- 검증용으로 `window.__museum.minimap` 노출.
+
+### 검증 (2026-12-17 · 로컬)
+| 스크립트 | 결과 | 내용 |
+|---|---|---|
+| `_tests/_verify_entry_yaw.py` | **191/191** | 12개 구역(앞방 5·뒷방 5·정원·로툰다) × 3인칭·1인칭: 미니맵 실제 클릭 → 입구 안쪽 좌표·yaw 일치(오차<1°)·pitch 0·카메라 전방 = 로컬 −z(입구 간판은 등 뒤) · W 전진 시 로컬 z 감소(방 안쪽 이동·구역 유지) · 콘솔 오류 0 |
+| `_tests/_shots_entry.py` | 12장 | 구역마다 새 브라우저로 미니맵 클릭 직후 화면 → `downloads/museum_entry_<zone>.png` |
