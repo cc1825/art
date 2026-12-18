@@ -1050,9 +1050,10 @@ function wireButtons() {
   const wishBtn = document.getElementById('btn-wish');
   if (wishBtn) wishBtn.addEventListener('click', () => {
     // 버튼은 정원으로 데려다주기만 한다. 팝업은 정원 분수대를 눌렀을 때만.
-    if (player.zoneId() === 'garden') { ui.toast('분수대를 눌러 소원을 빌어 보세요'); return; }
+    const gemN = progress.availableGemsTotal();
+    if (player.zoneId() === 'garden') { ui.toast(`💎 모은 보석 ${gemN}개 · 분수대를 눌러 소원을 빌어 보세요`); return; }
     goToZone('garden', true);
-    ui.toast('🌳 정원에 도착했어요 · 분수대를 눌러 주세요');
+    ui.toast(`🌳 정원에 도착했어요 · 분수대를 눌러 소원을 빌어 보세요 (보석 ${gemN}개)`);
   });
   // 시점 토글(은서 3인칭 ↔ 1인칭)
   const viewBtn = document.getElementById('btn-view');

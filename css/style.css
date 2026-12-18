@@ -614,31 +614,128 @@ body.touch #btn-look { display: none; }
   .docent .panel-toggle, .docent.collapsed .panel-toggle { top: 10px; right: 54px; }
 }
 
-/* ── 하단 HUD 그래픽 카드 (스탬프 다이어리 · 보석 더미) ───────────── */
+/* ── 하단 HUD 그래픽 카드 (스탬프 다이어리 · 보석함) ───────────── */
 #hud-bottom .hud-card {
-  display: flex; align-items: center; gap: 6px;
-  padding: 6px 10px 6px 7px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 6px; border-radius: 17px; position: relative; overflow: visible;
+  border: 1px solid rgba(255, 220, 150, .6);
+  background:
+    radial-gradient(circle at 30px 50%, rgba(255, 205, 110, .42), rgba(30, 26, 22, .88) 60%),
+    linear-gradient(180deg, rgba(52, 42, 30, .92), rgba(20, 19, 22, .94));
+  box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,240,200,.28), 0 0 18px rgba(255,190,90,.22);
+  transition: transform .16s ease, filter .16s ease, box-shadow .2s ease;
 }
+#hud-bottom #btn-wish {
+  border-color: rgba(160, 215, 255, .62);
+  background:
+    radial-gradient(circle at 30px 50%, rgba(130, 195, 255, .42), rgba(20, 24, 36, .88) 60%),
+    linear-gradient(180deg, rgba(30, 42, 60, .92), rgba(14, 18, 26, .94));
+  box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(210,238,255,.28), 0 0 18px rgba(120,190,255,.22);
+}
+#hud-bottom .hud-card:hover {
+  filter: brightness(1.12); transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.32), 0 0 24px rgba(255,210,130,.36);
+}
+#hud-bottom #btn-wish:hover { box-shadow: 0 10px 24px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.32), 0 0 24px rgba(130,200,255,.4); }
+#hud-bottom .hud-card:active { transform: scale(.96); }
 #hud-bottom .hud-card .hc-art {
-  width: 26px; height: 26px; flex: none;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,.45));
+  width: 48px; height: 48px; flex: none; overflow: visible;
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.5));
 }
-#hud-bottom .hud-card .hc-label { font-size: 11.5px; letter-spacing: .01em; opacity: .95; }
+#hud-bottom .hud-card .hc-label {
+  font-size: 12.5px; font-weight: 700; letter-spacing: .01em; white-space: nowrap;
+  color: #fff6e2; text-shadow: 0 1px 3px rgba(0,0,0,.6);
+}
+#hud-bottom #btn-wish .hc-label { color: #eaf6ff; }
 #hud-bottom .hud-card .hc-count {
-  font-size: 10.5px; font-weight: 700; min-width: 17px; height: 17px; padding: 0 4px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 9px; background: rgba(255,226,160,.92); color: #2b2314;
-  box-shadow: 0 1px 4px rgba(0,0,0,.35);
+  font-size: 12px; font-weight: 800; min-width: 22px; height: 22px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+  color: #3a2404; letter-spacing: 0; line-height: 1;
+  background: radial-gradient(circle at 35% 28%, #fff9dc 0%, #ffd978 36%, #e2a23a 76%, #b4741a 100%);
+  border: 1.5px solid rgba(255, 250, 220, .78);
+  box-shadow: 0 2px 5px rgba(0,0,0,.45), inset 0 1px 2px rgba(255,255,255,.8);
+  text-shadow: 0 1px 0 rgba(255,255,255,.4);
 }
-#hud-bottom #btn-story .hc-count { background: linear-gradient(180deg,#ffe9a8,#e8b45a); }
-#hud-bottom #btn-wish .hc-count { background: linear-gradient(180deg,#bfe0ff,#7fa8ff); }
+#hud-bottom #btn-wish .hc-count {
+  color: #0b2752;
+  background: radial-gradient(circle at 35% 28%, #f4fcff 0%, #bfe4ff 36%, #6fa8ff 78%, #3566c8 100%);
+  border-color: rgba(235, 248, 255, .82);
+}
+
+/* 스탬프 다이어리: 모은 도장 수만큼 도장이 진하게 찍힌다 */
+#hud-bottom .sb-stamp { transition: opacity .4s ease, filter .4s ease; }
+#hud-bottom .sb-stamp:not(.on) { opacity: .9; }
+#hud-bottom .sb-stamp:not(.on) > circle:first-child { fill: #e8d5ac; }
+#hud-bottom .sb-stamp:not(.on) > circle:nth-child(2) { stroke: #b2915a; }
+#hud-bottom .sb-stamp:not(.on) .sb-motif { fill: #b2915a; opacity: .32; }
+#hud-bottom .sb-stamp.on { filter: drop-shadow(0 0 2px rgba(255, 240, 200, .5)); }
+#hud-bottom #btn-story.has-stamps .hc-art { filter: drop-shadow(0 0 7px rgba(255, 214, 120, .55)) drop-shadow(0 3px 5px rgba(0,0,0,.5)); }
+#hud-bottom #btn-wish.has-gems .hc-art { filter: drop-shadow(0 0 7px rgba(140, 205, 255, .6)) drop-shadow(0 3px 5px rgba(0,0,0,.5)); }
+
+/* 반짝임·숨쉬는 후광·획득 팝 */
+@keyframes hcTwinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+#hud-bottom .hc-twinkle { animation: hcTwinkle 2.4s ease-in-out infinite; }
+@keyframes hcHalo { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
+#hud-bottom .hc-halo { animation: hcHalo 3.2s ease-in-out infinite; }
+@keyframes hcPop { 0% { transform: scale(1); } 35% { transform: scale(1.14) rotate(-2deg); } 70% { transform: scale(.97); } 100% { transform: scale(1); } }
+#hud-bottom .hud-card.hc-bump { animation: hcPop .6s cubic-bezier(.2, 1.5, .4, 1); }
+#hud-bottom .hud-card.hc-bump::after {
+  content: ''; position: absolute; inset: -4px; border-radius: 21px; pointer-events: none;
+  border: 2px solid rgba(255, 236, 160, .95); animation: hcRing .6s ease-out;
+}
+#hud-bottom #btn-wish.hc-bump::after { border-color: rgba(150, 215, 255, .95); }
+@keyframes hcRing { from { opacity: .9; transform: scale(.95); } to { opacity: 0; transform: scale(1.14); } }
+
+@media (max-width: 768px) {
+  #hud-bottom { align-items: stretch; }
+  #hud-bottom .hud-card { flex: 0 0 auto; padding: 3px 8px 3px 4px; gap: 4px; border-radius: 14px; }
+  #hud-bottom .hud-card .hc-art { width: 40px; height: 40px; }
+  #hud-bottom .hud-card .hc-label { font-size: 10.5px; }
+  #hud-bottom .hud-card .hc-count { font-size: 10.5px; min-width: 19px; height: 19px; }
+  #hud-bottom #btn-course, #hud-bottom #btn-garden { font-size: 9.5px; padding: 7px 4px; }
+  #hud-bottom #btn-help { flex: 0 0 28px; padding: 7px 0; }
+}
 
 @media (max-width: 430px) {
-  #hud-bottom .hud-card { padding: 5px 7px 5px 5px; gap: 3px; }
-  #hud-bottom .hud-card .hc-art { width: 22px; height: 22px; }
-  #hud-bottom .hud-card .hc-label { font-size: 9.5px; }
-  #hud-bottom .hud-card .hc-count { font-size: 9px; min-width: 15px; height: 15px; }
+  #hud-bottom { gap: 3px; }
+  #hud-bottom .hud-card { padding: 2px 5px 2px 2px; gap: 2px; border-radius: 12px; }
+  #hud-bottom .hud-card .hc-art { width: 34px; height: 34px; }
+  #hud-bottom .hud-card .hc-label { font-size: 9px; }
+  #hud-bottom .hud-card .hc-count { font-size: 9px; min-width: 16px; height: 16px; padding: 0 3px; border-width: 1px; }
+  #hud-bottom #btn-course, #hud-bottom #btn-garden { font-size: 8.5px; padding: 7px 3px; }
+  #hud-bottom #btn-help { flex: 0 0 24px; font-size: 10px; }
 }
+
+@media (max-width: 370px) {
+  #hud-bottom .hud-card .hc-art { width: 30px; height: 30px; }
+  #hud-bottom .hud-card .hc-label { font-size: 8.5px; }
+  #hud-bottom .hud-card .hc-count { font-size: 8.5px; min-width: 14px; height: 14px; }
+  #hud-bottom #btn-course, #hud-bottom #btn-garden { font-size: 8px; }
+}
+
+/* 스토리북 모달 – 스탬프 앨범 */
+.stamp-album {
+  display: flex; flex-wrap: wrap; gap: 9px; padding: 12px 13px; margin-bottom: 14px;
+  border-radius: 14px; border: 1px solid #c9a96b;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.18) 0 27px, rgba(180,140,80,.16) 27px 28px), linear-gradient(160deg, #fbf1d8, #eedcb4);
+  box-shadow: inset 0 2px 9px rgba(120, 80, 20, .25);
+}
+.sa-stamp {
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; position: relative; flex: none;
+  background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--st) 45%, #fff), var(--st) 48%, color-mix(in srgb, var(--st) 58%, #000));
+  box-shadow: 0 2px 5px rgba(60, 30, 10, .4); transform: rotate(-7deg);
+}
+.sa-stamp:nth-child(even) { transform: rotate(6deg); }
+.sa-stamp::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1.6px dashed rgba(255, 248, 225, .85); }
+.sa-stamp i { font-style: normal; color: #fff8e1; font-size: 17px; line-height: 1; text-shadow: 0 1px 1px rgba(0,0,0,.28); }
+.story-stamp {
+  width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; position: relative;
+  font-size: 17px; line-height: 1; color: #fff8e1; text-shadow: 0 1px 1px rgba(0,0,0,.28);
+  background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--st, #e2472f) 45%, #fff), var(--st, #e2472f) 48%, color-mix(in srgb, var(--st, #e2472f) 58%, #000));
+  box-shadow: 0 2px 5px rgba(60, 30, 10, .4); transform: rotate(-6deg);
+}
+.story-stamp::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1.6px dashed rgba(255, 248, 225, .85); }
+.story-stamp i { font-style: normal; }
 
 /* ── 도슨트: 이 작품에 저장한 이야기 (라디오) ───────────────────── */
 .story-slot { margin-top: 12px; }

@@ -74,21 +74,45 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
   }
 
+  const STAMP_COLORS = ['#e2472f', '#3b74e8', '#1fa26a', '#e0a020', '#8a4fd3'];
+
+  function bumpCount(el, newVal) {
+    if (!el) return;
+    const prev = el.dataset.count;
+    el.dataset.count = String(newVal);
+    if (prev != null && newVal > Number(prev)) {
+      el.classList.remove('hc-bump');
+      void el.offsetWidth;          // 애니메이션 다시 시작
+      el.classList.add('hc-bump');
+      clearTimeout(el._hcBumpT);
+      el._hcBumpT = setTimeout(() => el.classList.remove('hc-bump'), 700);
+    }
+  }
+
   function updateHud() {
     const st = progress.state;
-    const gc = $('#gem-count'); if (gc) gc.textContent = String(progress.totalGems());
-    const sc = $('#stamp-count'); if (sc) sc.textContent = String((st.stories || []).length);
+    const nGems = progress.totalGems();
+    const nAvail = progress.availableGemsTotal();
+    const nStories = (st.stories || []).length;
+    const gc = $('#gem-count'); if (gc) gc.textContent = String(nGems);
+    const sc = $('#stamp-count'); if (sc) sc.textContent = String(nStories);
     const sb = $('#btn-story');
     if (sb) {
       const cnt = sb.querySelector('.hc-count');
-      if (cnt) cnt.textContent = String((st.stories || []).length);
-      sb.setAttribute('aria-label', `스토리북 · 모은 도장 ${(st.stories || []).length}개`);
+      if (cnt) cnt.textContent = String(nStories);
+      sb.classList.toggle('has-stamps', nStories > 0);
+      const lit = Math.min(4, nStories);
+      sb.querySelectorAll('.sb-stamp').forEach((d, i) => d.classList.toggle('on', i < lit));
+      bumpCount(sb, nStories);
+      sb.setAttribute('aria-label', `스토리북 · 모은 도장 ${nStories}개`);
     }
     const wb = $('#btn-wish');
     if (wb) {
       const cnt = wb.querySelector('.hc-count');
-      if (cnt) cnt.textContent = String(progress.availableGemsTotal());
-      wb.setAttribute('aria-label', `소원 분수대 · 던질 수 있는 보석 ${progress.availableGemsTotal()}개`);
+      if (cnt) cnt.textContent = String(nAvail);
+      wb.classList.toggle('has-gems', nAvail > 0);
+      bumpCount(wb, nAvail);
+      wb.setAttribute('aria-label', `소원 분수대 · 던질 수 있는 보석 ${nAvail}개`);
     }
     const mb = $('#btn-mode');
     if (mb) {
@@ -189,7 +213,8 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
       return `<div class="story-pick" data-art="${art.id}">${head}<div class="sp-empty">아직 없어요 · 🎙️ 이야기 녹음으로 첫 이야기를 남겨 보세요</div></div>`;
     }
     const items = [];
-    items.push(`<label class="sp-item"><input type="radio" name="sp-${art.id}" value="" ${sel === '' ? 'checked' : ''}><span class="sp-body"><b>원래 그림</b><i>움직이지 않는 명화</i></span></label>`);
+    const hasDefault = !!(living && living.fileSet && living.fileSet.has(art.id));
+    items.push(`<label class="sp-item"><input type="radio" name="sp-${art.id}" value="" ${sel === '' ? 'checked' : ''}><span class="sp-body"><b>원래 그림</b><i>${hasDefault ? '작품 기본 그림 (기본 움직이는 그림)' : '움직이지 않는 명화'}</i></span></label>`);
     for (const s of sheet) {
       const lines = [];
       if (s.transcript) lines.push(`<i class="sp-trans">🗣 “${escapeHtml(s.transcript)}”</i>`);
@@ -549,16 +574,20 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
   function showStorybook() {
     const stories = progress.state.stories || [];
     const wishes = progress.state.wishes || [];
+    const album = stories.length
+      ? `<div class="stamp-album">${stories.map((st, i) => `<span class="sa-stamp" style="--st:${STAMP_COLORS[i % STAMP_COLORS.length]}" title="${escapeAttr(st.title || '스토리북 도장')}"><i>★</i></span>`).join('')}</div>`
+      : '';
     open(`
       <div class="storybook">
         <h2>📖 내 스토리북</h2>
         <p class="lead">이야기를 녹음하거나 메모로 남기면 도장이 하나씩 쌓여요 · 모은 도장 <b>${stories.length}</b>개</p>
-        ${stories.length ? stories.map((st) => {
+        ${album}
+        ${stories.length ? stories.map((st, i) => {
           const art = st.artId ? artworks[st.artId] : null;
           const d = new Date(st.ts);
           const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
           return `<div class="story-card" data-story="${st.id}">
-            <div class="story-stamp" title="스토리북 도장">📖✨</div>
+            <div class="story-stamp" style="--st:${STAMP_COLORS[i % STAMP_COLORS.length]}" title="스토리북 도장"><i>★</i></div>
             <div class="story-main">
               <div class="story-head"><b>${escapeHtml(st.title)}</b><span>${escapeHtml(art ? `《${art.title}》` : '')} · ${date}</span></div>
               ${st.transcript ? `<div class="story-trans">🗣 “${escapeHtml(st.transcript)}”</div>` : ''}
