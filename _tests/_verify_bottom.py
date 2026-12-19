@@ -98,7 +98,7 @@ async def part_bottom(p, name, w, h, touch, shot_full=True):
     info = await pg.evaluate(BAR_JS)
     min_art = 44 if w > 768 else (30 if w <= 430 else 36)
     check(f"{name}: 하단 스탬프·젬 버튼 크기(아트 {info['storyArt']}px/{info['wishArt']}px)", info['storyArt'] >= min_art and info['wishArt'] >= min_art, f"storyArt={info['storyArt']} wishArt={info['wishArt']}")
-    check(f"{name}: 두 버튼 라벨·배지 표시", info['storyLabel'] == '스토리북' and info['wishLabel'] == '소원 분수대' and info['storyCount'].isdigit() and info['wishCount'].isdigit(), f"{info['storyLabel']}/{info['storyCount']} {info['wishLabel']}/{info['wishCount']}")
+    check(f"{name}: 두 버튼 라벨·배지 표시", info['storyLabel'] == '이야기 스탬프북' and info['wishLabel'] == '소원보석 수집북' and info['storyCount'].isdigit() and info['wishCount'].isdigit(), f"{info['storyLabel']}/{info['storyCount']} {info['wishLabel']}/{info['wishCount']}")
     check(f"{name}: SVG 그래픽 요소(도장 {info['stampPaths']}·보석 패스 {info['gemPolys']})", info['stampPaths'] == 4 and info['gemPolys'] >= 15, f"stamps={info['stampPaths']} gemPaths={info['gemPolys']}")
     check(f"{name}: 하단 버튼 화면 안·겹침 없음", not info['overflow'] and all(info['btnsIn']) and info['noOverlap'], f"bar right={info['bar']['r']} vw={info['vw']}")
     clip = {"x": max(0, info['bar']['x'] - 8), "y": max(0, info['bar']['y'] - 12), "width": min(w, info['bar']['w'] + 16), "height": info['bar']['h'] + 24}
@@ -106,22 +106,26 @@ async def part_bottom(p, name, w, h, touch, shot_full=True):
     if shot_full:
         await shot(pg, f"museum_{TAG}_{name}_full.png")
 
-    # 스토리북 버튼 클릭 → 스탬프 다이어리 모달
+    # 스탬프북 버튼 클릭 → 스탬프 다이어리 모달
     if touch: await pg.locator('#btn-story').tap()
     else: await pg.locator('#btn-story').click()
     await pg.wait_for_timeout(500)
     sb = await pg.evaluate("() => ({ open: !document.querySelector('#modal').classList.contains('hidden'), bk: !!document.querySelector('.storybook'), title: document.querySelector('.storybook h2')?.textContent || '' })")
-    check(f"{name}: 스토리북 버튼 → 스탬프 다이어리 모달", sb['open'] and sb['bk'] and '스토리북' in sb['title'], json.dumps(sb, ensure_ascii=False))
+    check(f"{name}: 이야기 스탬프북 버튼 → 스탬프북 모달", sb['open'] and sb['bk'] and '이야기 스탬프북' in sb['title'], json.dumps(sb, ensure_ascii=False))
     await pg.evaluate("() => __museum.ui.close()")
     await pg.wait_for_timeout(250)
 
-    # 소원 분수대 버튼 클릭 → 정원 안내(팝업 아님)
+    # 소원보석 수집북 버튼 클릭 → 정원으로 이동하지 않고 보석 수집북 모달이 열린다 (2026-12-19 개편)
     if touch: await pg.locator('#btn-wish').tap()
     else: await pg.locator('#btn-wish').click()
-    await pg.wait_for_timeout(900)
-    gw = await pg.evaluate("""() => ({ zone: __museum.zone, toast: document.querySelector('#toast').textContent,
-        modal: !document.querySelector('#modal').classList.contains('hidden') })""")
-    check(f"{name}: 소원 분수대 버튼 → 정원 이동·안내(팝업은 없음)", gw['zone'] == 'garden' and ('분수대' in gw['toast'] or '보석' in gw['toast']) and not gw['modal'], json.dumps(gw, ensure_ascii=False))
+    await pg.wait_for_timeout(700)
+    gw = await pg.evaluate("""() => ({ zone: __museum.zone,
+        modal: !document.querySelector('#modal').classList.contains('hidden'),
+        gembook: !!document.querySelector('.gembook'),
+        title: document.querySelector('.gembook h2')?.textContent || '' })""")
+    check(f"{name}: 소원보석 수집북 버튼 → 정원 미이동·보석 수집북 모달", gw['zone'] == 'rotunda' and gw['modal'] and gw['gembook'] and '소원보석 수집북' in gw['title'], json.dumps(gw, ensure_ascii=False))
+    await pg.evaluate("() => __museum.ui.close()")
+    await pg.wait_for_timeout(200)
 
     # 정원에서 분수대를 직접 클릭/탭 → 소원 분수대 팝업
     await pg.wait_for_timeout(1500)

@@ -93,7 +93,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
     const st = progress.state;
     const nGems = progress.totalGems();
     const nAvail = progress.availableGemsTotal();
-    const nStories = (st.stories || []).length;
+    const nStories = (st.stories || []).length + ((living && living.stories) ? living.stories.length : 0);
     const gc = $('#gem-count'); if (gc) gc.textContent = String(nGems);
     const sc = $('#stamp-count'); if (sc) sc.textContent = String(nStories);
     const sb = $('#btn-story');
@@ -104,7 +104,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
       const lit = Math.min(4, nStories);
       sb.querySelectorAll('.sb-stamp').forEach((d, i) => d.classList.toggle('on', i < lit));
       bumpCount(sb, nStories);
-      sb.setAttribute('aria-label', `스토리북 · 모은 도장 ${nStories}개`);
+      sb.setAttribute('aria-label', `이야기 스탬프북 · 모은 도장 ${nStories}개`);
     }
     const wb = $('#btn-wish');
     if (wb) {
@@ -112,7 +112,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
       if (cnt) cnt.textContent = String(nAvail);
       wb.classList.toggle('has-gems', nAvail > 0);
       bumpCount(wb, nAvail);
-      wb.setAttribute('aria-label', `소원 분수대 · 던질 수 있는 보석 ${nAvail}개`);
+      wb.setAttribute('aria-label', `소원보석 수집북 · 던질 수 있는 보석 ${nAvail}개`);
     }
     const mb = $('#btn-mode');
     if (mb) {
@@ -151,7 +151,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
       return `<div class="puzzle-card solved" data-puzzle="${art.id}">
         <div class="pz-head"><b>🔍 관찰 퍼즐</b><span class="pz-badge">✅ 해결 · ${hall.icon} ${hall.name} 보석 획득</span></div>
         <div class="pz-q">${escapeHtml(art.puzzle.q)}</div>
-        <div class="pz-solved-msg">${hall.icon} ${hall.name} 보석을 스토리북에 담았어요!</div>
+        <div class="pz-solved-msg">${hall.icon} ${hall.name} 보석을 소원보석 수집북에 담았어요!</div>
       </div>`;
     }
     return `<div class="puzzle-card" data-puzzle="${art.id}">
@@ -256,7 +256,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
   function recorderHtml(art) {
     const n = storyCountFor(art.id);
     return `<div class="recorder" hidden data-recorder="${art.id}">
-      <div class="rec-head"><b>🎙️ 이야기 녹음</b><span>녹음하거나 메모를 남기면 <b>📖 스토리북 도장</b>을 받아요 · 여러 이야기를 계속 남길 수 있어요</span><span class="rec-count">이 작품에 저장한 이야기 <b>${n}</b>개</span></div>
+      <div class="rec-head"><b>🎙️ 이야기 녹음</b><span>녹음하거나 메모를 남기면 <b>📖 이야기 스탬프 도장</b>을 받아요 · 여러 이야기를 계속 남길 수 있어요</span><span class="rec-count">이 작품에 저장한 이야기 <b>${n}</b>개</span></div>
       <label class="rec-row"><span>이야기 제목</span><input class="rec-title" type="text" maxlength="80" placeholder="예: 모나리자가 웃는 비밀" value="${escapeAttr(art.title)} 이야기"></label>
       <label class="rec-row"><span>메모 (선택)</span><textarea class="rec-memo" rows="2" maxlength="400" placeholder="은서가 지어낸 이야기를 적어 두세요"></textarea></label>
       <div class="rec-live" hidden><b>🗣 받아쓰기</b><span class="rec-transcript"></span></div>
@@ -267,7 +267,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
       </div>
       <audio class="rec-audio" controls hidden></audio>
       <div class="rec-status">🎤 마이크를 쓰려면 허용을 눌러 주세요. 마이크가 없어도 메모만으로 저장할 수 있어요.</div>
-      <button type="button" class="rec-save">📖 스토리북에 저장하고 도장 받기</button>
+      <button type="button" class="rec-save">📖 이야기 스탬프북에 저장하고 도장 받기</button>
     </div>`;
   }
 
@@ -363,7 +363,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
         }, 200);
         recorder.timer = timerInt;
       } catch (e) {
-        statusEl.textContent = '🎤 마이크를 쓸 수 없어요 — 괜찮아요, 메모만으로도 스토리북 도장을 받을 수 있어요!';
+        statusEl.textContent = '🎤 마이크를 쓸 수 없어요 — 괜찮아요, 메모만으로도 이야기 스탬프 도장을 받을 수 있어요!';
         btnStart.disabled = false; btnStop.disabled = true;
       }
     });
@@ -426,8 +426,8 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
       audioEl.load?.();
       timerEl.textContent = '0:00';
       btnSave.disabled = false;
-      statusEl.textContent = `📖 스토리북 도장 획득! (이 작품에 저장한 이야기 ${cnt}개) 또 다른 이야기를 이어서 녹음하거나 적어 저장할 수 있어요.`;
-      toast('📖 스토리북 도장 획득!');
+      statusEl.textContent = `📖 이야기 스탬프 도장 획득! (이 작품에 저장한 이야기 ${cnt}개) 또 다른 이야기를 이어서 녹음하거나 적어 저장할 수 있어요.`;
+      toast('📖 이야기 스탬프 도장 획득!');
     });
   }
 
@@ -570,39 +570,261 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
     wrap.replaceWith(tmp.firstElementChild);
   }
 
-  /* ── 내 스토리북 ───────────────────────────────────── */
-  function showStorybook() {
-    const stories = progress.state.stories || [];
-    const wishes = progress.state.wishes || [];
-    const album = stories.length
-      ? `<div class="stamp-album">${stories.map((st, i) => `<span class="sa-stamp" style="--st:${STAMP_COLORS[i % STAMP_COLORS.length]}" title="${escapeAttr(st.title || '스토리북 도장')}"><i>★</i></span>`).join('')}</div>`
-      : '';
-    open(`
-      <div class="storybook">
-        <h2>📖 내 스토리북</h2>
-        <p class="lead">이야기를 녹음하거나 메모로 남기면 도장이 하나씩 쌓여요 · 모은 도장 <b>${stories.length}</b>개</p>
-        ${album}
-        ${stories.length ? stories.map((st, i) => {
-          const art = st.artId ? artworks[st.artId] : null;
-          const d = new Date(st.ts);
-          const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-          return `<div class="story-card" data-story="${st.id}">
-            <div class="story-stamp" style="--st:${STAMP_COLORS[i % STAMP_COLORS.length]}" title="스토리북 도장"><i>★</i></div>
-            <div class="story-main">
-              <div class="story-head"><b>${escapeHtml(st.title)}</b><span>${escapeHtml(art ? `《${art.title}》` : '')} · ${date}</span></div>
-              ${st.transcript ? `<div class="story-trans">🗣 “${escapeHtml(st.transcript)}”</div>` : ''}
-              ${st.memo ? `<div class="story-memo">${escapeHtml(st.memo)}</div>` : ''}
-              ${st.audio ? `<audio controls src="${st.audio}"></audio>` : ''}
+  /* ── 관·방 좌표 · 보석/스탬프 도우미 ───────────────────── */
+  const HALL_ORDER = ['sapphire', 'ruby', 'emerald', 'amethyst', 'topaz'];
+
+  function hallSlot(hallKey) {
+    return (layout.slots || []).find((s) => (s.gem || s.id) === hallKey) || null;
+  }
+
+  // 작품 → 방(관·방 이름·이동용 zoneId)
+  function artRooms() {
+    const map = {};
+    for (const slot of layout.slots || []) {
+      const r = slot.room || {};
+      const hallKey = slot.gem || slot.id;
+      const front = slot.front || {};
+      const back = slot.back || {};
+      if (r.frontDepth) {
+        (r.artworks || []).forEach((x) => { if (artworks[x.art]) map[x.art] = { zoneId: slot.id, roomName: front.name || slot.name, hallKey }; });
+        (r.backArtworks || []).forEach((x) => { if (artworks[x.art]) map[x.art] = { zoneId: `${slot.id}-b`, roomName: back.name || `${slot.name} 2`, hallKey }; });
+      } else if (HALL_ORDER.includes(hallKey)) {
+        const ids = [];
+        (r.artworks || []).forEach((x) => ids.push(x.art));
+        (r.tables || []).forEach((x) => x.art && ids.push(x.art));
+        (r.sculptures || []).forEach((x) => x.art && ids.push(x.art));
+        ids.forEach((id) => { if (artworks[id]) map[id] = { zoneId: slot.id, roomName: front.name || slot.name, hallKey }; });
+      }
+    }
+    return map;
+  }
+
+  function gemDefs() {
+    return `<svg class="gb-defs" width="0" height="0" aria-hidden="true"><defs>${
+      HALL_ORDER.map((k) => {
+        const c = (HALL_NAMES[k] || {}).color || '#8a9bb5';
+        return `<linearGradient id="gbg-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".72"/><stop offset=".24" stop-color="${c}"/><stop offset=".82" stop-color="${c}"/><stop offset="1" stop-color="#000000" stop-opacity=".3"/></linearGradient>`;
+      }).join('')
+    }</defs></svg>`;
+  }
+
+  function gemSvg(hallKey, lit = true) {
+    const id = HALL_ORDER.includes(hallKey) ? hallKey : 'sapphire';
+    return `<svg class="gb-gem${lit ? '' : ' off'}" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7.4 3.4h9.2l4 6.1L12 20.6 3.4 9.5z" fill="${lit ? `url(#gbg-${id})` : '#2b3038'}" stroke="${lit ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.25)'}" stroke-width=".9" stroke-linejoin="round"/>
+      <path d="M7.4 3.4 8.9 9.5h6.2l1.5-6.1M3.4 9.5h17.2M8.9 9.5 12 20.6l3.1-11.1" fill="none" stroke="${lit ? 'rgba(255,255,255,.62)' : 'rgba(255,255,255,.18)'}" stroke-width=".8" stroke-linejoin="round"/>
+      <circle cx="9.4" cy="6.4" r="1" fill="#fff" opacity="${lit ? .85 : .14}"/>
+    </svg>`;
+  }
+
+  function fmtDate(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    if (isNaN(d)) return '';
+    return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  /* ── 소원보석 수집북 ─────────────────────────────────── */
+  function gemBookHtml() {
+    const byHall = progress.gemsByHall();
+    const thrown = progress.state.thrown || {};
+    const totalGot = progress.totalGems();
+    const totalAvail = progress.availableGemsTotal();
+    const totalArts = Object.values(artworks).filter((a) => a && a.puzzle).length;
+    const inWater = (progress.state.fountainGems || []).length;
+    const chips = HALL_ORDER.map((k) => {
+      const h = HALL_NAMES[k];
+      const slot = hallSlot(k);
+      const ids = slot ? [...((slot.room && slot.room.artworks) || []), ...((slot.room && slot.room.backArtworks) || [])].map((x) => x.art).filter((id) => artworks[id]) : [];
+      return `<span class="gb-chip" style="--gem:${h.color}">${gemSvg(k, (byHall[k] || 0) > 0)}<b>${h.name}</b><i>${byHall[k] || 0}/${ids.length}</i></span>`;
+    }).join('');
+
+    const sections = HALL_ORDER.map((k) => {
+      const h = HALL_NAMES[k];
+      const slot = hallSlot(k);
+      if (!slot) return '';
+      const r = slot.room || {};
+      const frontIds = (r.artworks || []).map((x) => x.art).filter((id) => artworks[id]);
+      const backIds = (r.backArtworks || []).map((x) => x.art).filter((id) => artworks[id]);
+      const allIds = [...frontIds, ...backIds];
+      const got = byHall[k] || 0;
+      const dots = allIds.map((id) => `<span class="gb-dot${progress.isSolved(id) ? ' on' : ''}">${gemSvg(k, progress.isSolved(id))}</span>`).join('');
+      const artCard = (id, zoneId) => {
+        const art = artworks[id];
+        const solved = progress.isSolved(id);
+        const when = solved && progress.state.solved[id] && progress.state.solved[id].ts ? fmtDate(progress.state.solved[id].ts) : '';
+        const hint = art.puzzle && art.puzzle.hint ? art.puzzle.hint : '';
+        return `<div class="gb-art${solved ? ' got' : ''}" data-art="${escapeAttr(id)}">
+          <span class="gb-art-gem">${gemSvg(k, solved)}</span>
+          <div class="gb-art-main">
+            <b>${escapeHtml(art.title)}</b>
+            <span class="gb-art-state">${solved ? `✓ 모은 보석${when ? ` · ${when}` : ''}` : '아직 못 모은 보석'}</span>
+            ${solved || !hint ? '' : `<button class="gb-hint-btn" type="button" aria-expanded="false">💡 힌트 보기</button><p class="gb-hint" hidden>${escapeHtml(hint)}</p>`}
+          </div>
+          <button class="gb-go" type="button" data-zone="${escapeAttr(zoneId)}" data-art="${escapeAttr(id)}">보러 가기 →</button>
+        </div>`;
+      };
+      const frontName = (slot.front && slot.front.name) || slot.name;
+      const backName = (slot.back && slot.back.name) || `${slot.name} 2`;
+      const roomBlock = (name, ids, zoneId) => ids.length ? `<div class="gb-room">
+        <div class="gb-room-head"><b>${escapeHtml(name)}</b><span>${ids.filter((id) => progress.isSolved(id)).length}/${ids.length}개</span></div>
+        <div class="gb-arts">${ids.map((id) => artCard(id, zoneId)).join('')}</div>
+      </div>` : '';
+      return `<section class="gb-hall" data-hall="${k}" style="--gem:${h.color}">
+        <div class="gb-hall-head">
+          <span class="gb-hall-gem">${gemSvg(k, got > 0)}</span>
+          <div class="gb-hall-title">
+            <b>${h.icon} ${h.name} 관</b>
+            <span>${escapeHtml(slot.name)} · 모은 보석 <b>${got}</b>/${allIds.length}${(thrown[k] || 0) ? ` · 분수대에 던진 보석 ${thrown[k]}개` : ''}</span>
+          </div>
+          <span class="gb-hall-count">${got}/${allIds.length}</span>
+        </div>
+        <div class="gb-dots" aria-hidden="true">${dots}</div>
+        ${roomBlock(frontName, frontIds, slot.id)}
+        ${roomBlock(backName, backIds, `${slot.id}-b`)}
+      </section>`;
+    }).join('');
+
+    return `
+      <div class="gembook">
+        ${gemDefs()}
+        <div class="gb-hero">
+          <div class="gb-hero-badge"><span class="gb-hero-count"><b>${totalGot}</b><i>/${totalArts}</i></span><span class="gb-hero-cap">모은 보석</span></div>
+          <div class="gb-hero-txt">
+            <h2>💎 소원보석 수집북</h2>
+            <p class="lead">그림마다 숨은 관찰 퍼즐을 풀면 그 관의 보석이 하나씩 이 수집북에 차곡차곡 모여요. 모은 보석은 정원 소원 분수대에 던져 소원을 빌 수 있어요.</p>
+            <div class="gb-totals">
+              <span>💎 모은 보석 <b>${totalGot}</b>개</span>
+              <span>🎒 지금 던질 수 있는 보석 <b>${totalAvail}</b>개</span>
+              <span>⛲ 분수대 물속에 <b>${inWater}</b>개</span>
             </div>
-            <button class="story-del" type="button" title="지우기">✕</button>
-          </div>`;
-        }).join('') : `<div class="empty-note">아직 모은 이야기가 없어요. 그림을 열어 🎙️ 이야기 녹음으로 첫 도장을 받아 보세요!</div>`}
+          </div>
+        </div>
+        <div class="gb-chips">${chips}</div>
+        ${sections}
+        <div class="gb-foot">
+          <span>모은 보석 5개(또는 10개)를 정원 분수대에 던지고 소원을 빌어 보세요.</span>
+          <button type="button" class="gb-garden">🌳 정원으로 가기</button>
+        </div>
+        <div class="slot">보석은 이 기기(localStorage)에 저장됩니다 · '보러 가기 →'를 누르면 그 그림 앞으로 걸어가요.</div>
+      </div>`;
+  }
+
+  function showGemBook() {
+    open(gemBookHtml());
+    body.querySelectorAll('.gb-hint-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hint = btn.parentElement.querySelector('.gb-hint');
+        if (!hint) return;
+        hint.hidden = !hint.hidden;
+        btn.setAttribute('aria-expanded', String(!hint.hidden));
+        btn.textContent = hint.hidden ? '💡 힌트 보기' : '💡 힌트 숨기기';
+      });
+    });
+    body.querySelectorAll('.gb-go').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const { zone, art } = btn.dataset;
+        close();
+        goToArt(zone, art);
+      });
+    });
+    const gb = body.querySelector('.gb-garden');
+    if (gb) gb.addEventListener('click', () => { close(); goToZone('garden', true); });
+  }
+
+  /* ── 이야기 스탬프북 ─────────────────────────────────── */
+  function storyEntries() {
+    const rooms = artRooms();
+    const local = (progress.state.stories || []).map((st, i) => {
+      const art = st.artId ? artworks[st.artId] : null;
+      const hallKey = art && art.hallKey;
+      return {
+        id: st.id, artId: st.artId || null, title: st.title || '이야기', memo: st.memo || '', transcript: st.transcript || '',
+        audio: st.audio || null, ts: st.ts, kind: 'local', art,
+        color: (hallKey && HALL_NAMES[hallKey] && HALL_NAMES[hallKey].color) || STAMP_COLORS[i % STAMP_COLORS.length],
+        room: st.artId ? rooms[st.artId] || null : null, video: null, source: ''
+      };
+    });
+    const sheet = ((living && living.stories) || []).map((s, i) => {
+      const art = s.art ? artworks[s.art] : null;
+      const hallKey = art && art.hallKey;
+      return {
+        id: s.id, artId: s.art || null, title: s.title || '이야기', memo: s.memo || '', transcript: s.transcript || '',
+        audio: null, ts: s.ts, kind: 'sheet', art,
+        color: (hallKey && HALL_NAMES[hallKey] && HALL_NAMES[hallKey].color) || STAMP_COLORS[i % STAMP_COLORS.length],
+        room: s.art ? rooms[s.art] || null : null, video: s.video || null, source: s.source || '미술관 이야기'
+      };
+    });
+    return { local, sheet, all: [...local, ...sheet] };
+  }
+
+  function storyCardHtml(s) {
+    const art = s.art;
+    const date = fmtDate(s.ts);
+    const sayText = [s.title, s.transcript || s.memo].filter(Boolean).join('. ');
+    const rm = s.room;
+    const tags = [];
+    tags.push(s.kind === 'local' ? '<em class="sb-tag mine">🎙 내가 남긴 이야기</em>' : `<em class="sb-tag sheet">${escapeHtml(s.source || '미술관 이야기')}</em>`);
+    if (rm) tags.push(`<em class="sb-tag room">${escapeHtml(rm.roomName)}</em>`);
+    if (s.video) tags.push('<em class="sb-tag movie">🎞 움직이는 그림</em>');
+    return `<article class="story-card sb-card" data-story="${escapeAttr(s.id)}" data-kind="${s.kind}">
+      <div class="story-stamp" style="--st:${s.color}" title="이야기 스탬프 도장"><i>★</i></div>
+      <div class="story-main">
+        <div class="story-head"><b>${escapeHtml(s.title)}</b><span>${art ? `《${escapeHtml(art.title)}》 · ` : ''}${date}</span></div>
+        <div class="story-tags">${tags.join('')}</div>
+        ${s.transcript ? `<div class="story-trans">🗣 “${escapeHtml(s.transcript)}”</div>` : ''}
+        ${s.memo && s.memo !== s.transcript ? `<div class="story-memo">${escapeHtml(s.memo)}</div>` : ''}
+        ${s.audio ? `<audio controls src="${s.audio}"></audio>` : ''}
+        <div class="sb-actions">
+          <button class="sb-say" type="button" data-label-idle="🔊 들려주기" data-say="${escapeAttr(sayText)}">🔊 들려주기</button>
+          ${s.video && rm ? `<button class="sb-wall" type="button" data-art="${escapeAttr(s.artId)}" data-story="${escapeAttr(s.id)}" data-zone="${escapeAttr(rm.zoneId)}">🎬 벽에서 보기</button>` : ''}
+          ${rm ? `<button class="sb-go" type="button" data-zone="${escapeAttr(rm.zoneId)}" data-art="${escapeAttr(s.artId)}">🖼 그림 보러 가기</button>` : ''}
+        </div>
+      </div>
+      ${s.kind === 'local' ? `<button class="story-del" type="button" title="이 도장 지우기">✕</button>` : ''}
+    </article>`;
+  }
+
+  function storybookHtml() {
+    const { local, sheet, all } = storyEntries();
+    const wishes = progress.state.wishes || [];
+    const artSet = new Set(all.map((s) => s.artId).filter(Boolean));
+    const moving = sheet.filter((s) => s.video).length;
+    const stamps = all.map((s, i) => `<span class="sa-stamp sb-sa" style="--st:${s.color};transform:rotate(${(i % 2 ? 5 : -6) + ((i * 3) % 5 - 2)}deg)" title="${escapeAttr(s.title)}"><i>★</i></span>`).join('');
+    const blanks = Array.from({ length: Math.max(3, (4 - (all.length % 4)) % 4) }, () => '<span class="sa-blank" title="다음 이야기 도장 자리">+</span>').join('');
+    return `
+      <div class="storybook sb-book">
+        <div class="sb-hero">
+          <div class="sb-cover">
+            <span class="sb-cover-stamp"><i>★</i></span>
+            <span class="sb-cover-count"><b>${all.length}</b>개</span>
+            <span class="sb-cover-label">모은 이야기 도장</span>
+          </div>
+          <div class="sb-hero-txt">
+            <h2>📖 이야기 스탬프북</h2>
+            <p class="lead">그림 앞에서 은서가 지은 이야기를 도장처럼 콕콕 찍어 모으는 책이에요. 도장을 누르면 그 이야기를 다시 들려주고, 그림 앞으로 걸어갈 수도 있어요.</p>
+            <div class="sb-stats">
+              <span>🎨 이야기가 담긴 작품 <b>${artSet.size}</b>점</span>
+              <span>📌 모은 이야기 도장 <b>${all.length}</b>개</span>
+              <span>🎞 움직이는 그림 이야기 <b>${moving}</b>개</span>
+            </div>
+          </div>
+        </div>
+        <div class="stamp-album sb-album">${stamps}${blanks}</div>
+        <div class="sb-sec-head"><h3>🖋 은서가 지은 이야기</h3><span>이 기기에 남긴 이야기 <b>${local.length}</b>개</span></div>
+        ${local.length ? local.map(storyCardHtml).join('') : `<div class="empty-note">아직 이 기기에 남긴 이야기가 없어요. 그림을 열어 🎙️ 이야기 녹음으로 첫 도장을 찍어 보세요!</div>`}
+        <div class="sb-sec-head"><h3>🎬 미술관에 올라온 이야기</h3><span>시트에 모인 이야기 <b>${sheet.length}</b>개</span></div>
+        ${sheet.length ? sheet.map(storyCardHtml).join('') : `<div class="empty-note">아직 미술관에 올라온 이야기가 없어요.</div>`}
         ${wishes.length ? `<h3>🕊 빌었던 소원</h3>
           <ul class="wish-log">${wishes.slice().reverse().slice(0, 8).map((w) => `<li>${escapeHtml(w.text)} <i>${new Date(w.ts).toLocaleDateString('ko-KR')}</i></li>`).join('')}</ul>` : ''}
-        <div class="slot">기기(localStorage)에 저장됩니다 · Google 시트(Apps Script)를 연결하면 여러 기기에서도 모아 볼 수 있어요.</div>
-      </div>
-    `);
-    body.querySelectorAll('.story-del').forEach((btn) => {
+        <div class="slot">내가 남긴 이야기는 이 기기(localStorage)에, 시트 이야기는 미술관에 모여요 · Google 시트(Apps Script)를 연결하면 여러 기기에서도 모아 볼 수 있어요.</div>
+      </div>`;
+  }
+
+  function bindStorybook() {
+    const root = body.querySelector('.storybook');
+    if (!root) return;
+    root.querySelectorAll('.story-del').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.closest('.story-card').dataset.story;
         progress.removeStory(id);
@@ -610,6 +832,39 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
         showStorybook();
       });
     });
+    root.querySelectorAll('.sb-say').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        speech.bind(btn);
+        if (speech.on) { speech.stop(); return; }
+        const ok = speech.speak(btn.dataset.say || '');
+        if (!ok) { btn.disabled = true; btn.textContent = '🔇 이 브라우저에서는 들려주기를 쓸 수 없어요'; }
+      });
+    });
+    root.querySelectorAll('.sb-go').forEach((btn) => {
+      btn.addEventListener('click', () => { close(); goToArt(btn.dataset.zone, btn.dataset.art); });
+    });
+    root.querySelectorAll('.sb-wall').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const { art, story, zone } = btn.dataset;
+        close();
+        if (actions.onStorySelect) actions.onStorySelect(art, story);
+        goToArt(zone, art);
+      });
+    });
+  }
+
+  function showStorybook() {
+    open(storybookHtml());
+    bindStorybook();
+    // 시트 이야기 목록(manifest)이 늦게 도착하면 한 번 다시 그린다
+    if (living && living.loadManifest) {
+      const before = ((living.stories) || []).length;
+      living.loadManifest().then(() => {
+        const after = ((living.stories) || []).length;
+        updateHud();
+        if (after !== before && body.querySelector('.storybook')) showStorybook();
+      }).catch(() => {});
+    }
   }
 
   /* ── 소원 분수대 ───────────────────────────────────── */
@@ -749,8 +1004,8 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
         <ul class="help-list">
           <li><b>관찰 퍼즐</b><span>그림을 누르면 도슨트가 열려요. 🔍 관찰 퍼즐을 맞히면 해당 관의 💎 보석을 1개 받아요.</span></li>
           <li><b>비밀 문</b><span>앞방 그림 5개의 퍼즐을 모두 풀면 정면 한쪽 옆의 컨셉 비밀 문이 열려 뒤쪽 방으로 걸어 들어가요. 5관 꽃 온실은 가운데 가벽 양옆의 유리문 두 곳이 열려요. 🖼 자유 관람 모드에서는 문을 누르면 바로 열려요.</span></li>
-          <li><b>소원 분수대</b><span>모은 보석 5개(또는 10개)를 정원 분수대에 던지면 물속에서 반짝이고, 소원을 빌면 비둘기가 날아올라요.</span></li>
-          <li><b>이야기 녹음</b><span>도슨트의 🎙️ 이야기 녹음으로 제목·메모·목소리를 남기면 📖 스토리북 도장을 받아요. 📖 스토리북 버튼에서 모아 볼 수 있어요.</span></li>
+          <li><b>소원보석 수집북</b><span>그림 퍼즐로 모은 보석은 관별로 💎 소원보석 수집북에 모여요. 보석 5개(또는 10개)를 가지고 정원 분수대에 가서 던지고 소원을 빌면 비둘기가 날아올라요.</span></li>
+          <li><b>이야기 녹음</b><span>도슨트의 🎙️ 이야기 녹음으로 제목·메모·목소리를 남기면 📖 이야기 스탬프 도장을 받아요. 📖 이야기 스탬프북 버튼에서 모아 듣고 그림으로 걸어갈 수 있어요.</span></li>
           <li><b>움직이는 그림</b><span>living/작품ID.mp4 가 있는 그림은 벽면 액자에서 움직여요. 도슨트 화면은 언제나 원본 정지 명화예요.</span></li>
           <li><b>별빛 친구</b><span>화면 오른쪽 위에서 날개를 팔랑이며 따라와요. 방에 들어가거나 그림 근처를 지나가면 호기심 질문을 던져요. ✨ 버튼으로 켜고 끌 수 있어요.</span></li>
         </ul>
@@ -779,7 +1034,7 @@ export function createUI({ layout, artworks, progress, living, goToArt, goToZone
 
   return {
     showDocent, showCourses, showPortal, showHelp, showBanner, toast, showSitCard, hideSitCard,
-    setLoading, hideLoading, close, updateHud, setMode, refreshPuzzle, showStorybook, showFountain
+    setLoading, hideLoading, close, updateHud, setMode, refreshPuzzle, showStorybook, showFountain, showGemBook
   };
 }
 
@@ -806,7 +1061,8 @@ function createSpeech() {
 
   function label() {
     if (!btn) return;
-    btn.textContent = on ? '⏹ 중단' : '🔊 읽어주기';
+    const idle = (btn.dataset && btn.dataset.labelIdle) || '🔊 읽어주기';
+    btn.textContent = on ? '⏹ 중단' : idle;
     btn.setAttribute('aria-pressed', String(on));
     btn.classList.toggle('on', on);
   }

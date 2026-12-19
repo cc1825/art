@@ -192,7 +192,7 @@ async function boot() {
   // 움직이는 그림( living/{id}.mp4 ) 관리
   living = new LivingManager({ frameByArt, renderer });
   living.enabled = progress.state.livingOn !== false;
-  living.loadManifest().catch(() => { });   // 이야기 목록(시트 이야기·전사문)을 미리 불러 둔다
+  living.loadManifest().then(() => { if (ui) ui.updateHud(); }).catch(() => { });   // 이야기 목록(시트 이야기·전사문)을 미리 불러 둔다
 
   player = new Player(camera, layout, deps.areas);
   player.obstacles = collectObstacles(layout);
@@ -1048,13 +1048,7 @@ function wireButtons() {
   const livingBtn = document.getElementById('btn-living');
   if (livingBtn) livingBtn.addEventListener('click', () => onLivingToggle());
   const wishBtn = document.getElementById('btn-wish');
-  if (wishBtn) wishBtn.addEventListener('click', () => {
-    // 버튼은 정원으로 데려다주기만 한다. 팝업은 정원 분수대를 눌렀을 때만.
-    const gemN = progress.availableGemsTotal();
-    if (player.zoneId() === 'garden') { ui.toast(`💎 모은 보석 ${gemN}개 · 분수대를 눌러 소원을 빌어 보세요`); return; }
-    goToZone('garden', true);
-    ui.toast(`🌳 정원에 도착했어요 · 분수대를 눌러 소원을 빌어 보세요 (보석 ${gemN}개)`);
-  });
+  if (wishBtn) wishBtn.addEventListener('click', () => ui.showGemBook());
   // 시점 토글(은서 3인칭 ↔ 1인칭)
   const viewBtn = document.getElementById('btn-view');
   if (viewBtn) viewBtn.addEventListener('click', () => setView(player.view === 'third' ? 'first' : 'third'));
@@ -1201,7 +1195,7 @@ function onWishMade(text, gems) {
 }
 function onStorySaved() {
   ui.updateHud();
-  friend.celebrate('이야기를 들려줘서 고마워! 📖 스토리북 도장을 받았어!');
+  friend.celebrate('이야기를 들려줘서 고마워! 📖 이야기 스탬프 도장을 받았어!');
 }
 
 // 도슨트의 '이 작품에 저장한 이야기' 라디오 선택 → 그 이야기의 움직이는 그림을 벽 액자에서 재생
