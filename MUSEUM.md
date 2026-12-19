@@ -330,3 +330,35 @@ git push origin main && git push origin main:gh-pages
 `museum_live_desktop_hud.png`, `museum_live_mobile_hud.png`, `museum_live_desktop_hud_collected.png`(도장 3·보석 9 상태),
 `museum_live_mobile_hud_collected.png`, `museum_live_desktop_fountain.png`, `museum_live_desktop_docent_stories.png`,
 `museum_live_mobile_fountain.png`, `museum_live_desktop_garden_doves.png`, `museum_live_desktop_wall_living.png`.
+
+## 2026-12-19 하단 버튼 개편(이야기 스탬프북 · 소원보석 수집북) · 《아테네 학당》 움직이는 그림 (적용됨)
+
+### 하단 HUD 버튼
+- 라벨을 **`이야기 스탬프북`**, **`소원보석 수집북`** 으로 바꾸고 aria-label·title·도움말 문구도 새 이름으로 맞췄습니다. 스탬프 다이어리·유리 보석함 SVG(48px, 모바일 30px)는 그대로 살렸고, 모바일 390px에서 두 라벨이 한 줄에 들어가도록 폰트·패딩을 조정했습니다.
+- **소원보석 수집북 버튼 → 정원으로 이동하지 않고 보석 수집북 모달**이 펼쳐집니다(`ui.showGemBook`). 정원 이동은 미니맵·`🌳 정원으로` 버튼·수집북 안 `🌳 정원으로 가기` 버튼으로 계속 할 수 있습니다.
+  - 5관(사파이어·루비·에메랄드·자수정·토파즈) × 앞·뒷방 10개 방, 50점 작품별 보석 수집 현황. 관마다 10칸 미니 보석 줄과 관 색 패싯 젬.
+  - 모은 작품은 관 색 젬으로 빛나고 `✓ 모은 보석 · 날짜`, 못 모은 작품은 `💡 힌트 보기`로 그 작품 관찰 퍼즐의 힌트를 펼칩니다.
+  - 상단: 모은 보석 N/50 · 지금 던질 수 있는 보석 N개 · 분수대 물속에 던진 보석 N개. `보러 가기 →` 를 누르면 모달이 닫히고 그 그림 앞으로 걸어가 도슨트가 열립니다.
+- **이야기 스탬프북 모달**(`ui.showStorybook`)을 "이야기를 모은 느낌"으로 새로 구성했습니다.
+  - 표지 카운터(모은 이야기 도장 N개) · 스탬프 앨범(이야기마다 관 색 도장 + 다음 도장 자리) · 통계(이야기가 담긴 작품·모은 도장·움직이는 그림 이야기).
+  - 두 섹션: `🖋 은서가 지은 이야기`(이 기기 localStorage) / `🎬 미술관에 올라온 이야기`(시트 `living.stories`). 카드마다 작품·방·날짜 태그, 전사문/메모, `🔊 들려주기`(speechSynthesis), `🖼 그림 보러 가기`, `🎬 벽에서 보기`(그 이야기 영상을 벽 액자에 선택하고 이동).
+  - HUD 도장 배지 수 = 기기 저장 이야기 + 시트 이야기(현재 4). 퍼즐 해결 문구·녹음 안내도 '소원보석 수집북 / 이야기 스탬프 도장'으로 정리.
+
+### 《아테네 학당》 움직이는 그림 — `living/school-of-athens.mp4`
+- 시트 `이야기` 2026-12-18 17:55 행(`school-of-athens`, `아테네 학당 이야기`, 녹음 없음 → 메모 전사문 사용)을 `living/manifest.json`의 `files`와 `stories`(`sheet-school-of-athens`)에 등록했습니다. 영상은 960×744(원작 비율 1.29 — 액자 비율과 일치), 24fps, 8초, 452KB.
+- 제작 (`_tools/school_of_athens_motion.py`):
+  - `videos --image img/028.jpg` 로 만든 AI 영상(1280×720, 6초)을 SIFT + RANSAC 호모그래피(546/636 inliers)로 원작 1100×853 좌표에 정렬했습니다. 정렬한 프레임은 원작과 매우 가깝고(평균 차 5/255), 움직임은 오른쪽 아래 선생님·아이들·바닥 도형판에만 있어 그 영역만 원작 위에 페이드 합성하고 나머지는 원작 픽셀을 그대로 유지했습니다.
+  - 왼쪽 인물은 원작 픽셀 국소 회전 워프로 움직입니다: 갈색 옷 남자의 뻗은 오른팔 손짓(±12° — "저기로 가시면 돼요"), 이마에 손 얹은 파란 옷 남자의 고개 끄덕임(±6°, 상하 2.4px — "캠프반 어딨어요?"), 뒤 붉은 옷 남자의 팔 흔들기(±5.5°).
+  - 오른쪽 아래 도형판에 분필 도형(삼각형 → 원 → 사각형)이 0.6~4.2초 사이 차례로 그려지고 7.3초부터 지워집니다. AI 동작은 8초 동안 0→1→0 핑퐁으로 재생되어 팔을 뻗었다 돌아오는 루프가 끊김 없이 이어집니다.
+- 벽면 액자는 기본 영상(`art:school-of-athens`)으로 자동 재생되고, 도슨트 '이 작품에 저장한 이야기' 라디오(`sheet-school-of-athens`)에서도 고를 수 있습니다. 도슨트의 정지 그림은 원작 그대로입니다.
+
+### 검증 (2026-12-19 · 로컬 + 라이브)
+| 스크립트 | 결과 | 내용 |
+|---|---|---|
+| `_tests/_verify_1219.py` (로컬) | **69/69** | desktop 21 + tablet 21 + mobile 21 + 도슨트·living 6 |
+| `_tests/_verify_1219.py` (라이브 `cc1825.github.io/museum`, 커밋 `24b3123`) | **69/69** | desktop 21 + tablet 21 + mobile 21 + 도슨트·living 6 |
+
+- 공통 확인: 버튼 라벨 `이야기 스탬프북`·`소원보석 수집북`, 배지(이야기 4·보석 0), 3뷰포트 버튼 화면 안·겹침 없음 · 이야기 스탬프북 모달(커버·앨범 도장 4·빈자리 3·두 섹션·《아테네 학당 이야기》 카드의 전사문·태그·들려주기·그림 보러 가기·벽에서 보기) · 들려주기 → `speechSynthesis` ko-KR로 이야기 낭독 · 소원보석 수집북 클릭 시 `zone=rotunda` 유지(정원 미이동)하며 수집북 모달 · 5관 50점·10개 방·힌트 50·보러 가기 50 · 힌트 펼침 · 보석 3개 획득 상태(획득 3·관 색 젬 12개·도트 3·`3/50`·던질 수 있는 보석 3개) · 내가 남긴 이야기 카드 + 앨범 도장 5개 · `보러 가기 →` → 모달 닫힘·`아테네 학당 · 그 앞으로 이동` · 수집북 안 `정원으로 가기` → 정원 · 콘솔 에러 0.
+- 도슨트·living: 《아테네 학당》 벽면 액자에서 `art:school-of-athens`가 `living/school-of-athens.mp4`(duration 8, readyState 4, 재생 중)로 로드 · `living/manifest.json` 등록 · 도슨트 '이 작품에 저장한 이야기'에 `sheet-school-of-athens` · 라디오 선택 → `story:sheet-school-of-athens` 벽 액자 재생 · 영상 네트워크 200/206 · 콘솔 에러 0.
+- 스크린샷(`/workspace/downloads/`): `museum_live_desktop_hud_1219.png`, `museum_live_desktop_full_1219.png`, `museum_live_desktop_storybook_1219.png`, `museum_live_desktop_storybook_collected_1219.png`, `museum_live_desktop_gembook_1219.png`, `museum_live_desktop_gembook_collected_1219.png`, `museum_live_desktop_wall_school_1219.png`, `museum_live_desktop_wall_school_story_1219.png`, `museum_live_desktop_docent_school_1219.png`, `museum_live_tablet_hud_1219.png`, `museum_live_tablet_storybook_1219.png`, `museum_live_tablet_gembook_1219.png`, `museum_live_mobile_hud_1219.png`, `museum_live_mobile_full_1219.png`, `museum_live_mobile_storybook_1219.png`, `museum_live_mobile_storybook_collected_1219.png`, `museum_live_mobile_gembook_1219.png`, `museum_live_mobile_gembook_collected_1219.png`.
+- `_tests/_verify_bottom.py`의 옛 라벨·정원 이동 기대값도 새 동작에 맞게 갱신했습니다.

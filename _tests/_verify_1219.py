@@ -355,7 +355,7 @@ async def part_docent_living(p):
     await pg.evaluate("() => __museum.ui.close()")
     await pg.wait_for_timeout(1100)
     await shot(pg, f"museum_{TAG}_desktop_wall_school_story_1219.png")
-    check("desktop: school-of-athens.mp4 네트워크 200 응답", any(s == 200 for _, s in vid_resp), str(vid_resp[:3]))
+    check("desktop: school-of-athens.mp4 네트워크 200/206 응답", len(vid_resp) > 0 and all(s in (200, 206) for _, s in vid_resp), str(vid_resp[:3]))
     check("desktop: 도슨트·living 검증 콘솔 에러 0", len(errs) == 0, str(errs[:2]))
     await b.close()
 
